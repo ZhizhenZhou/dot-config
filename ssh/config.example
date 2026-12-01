@@ -3,13 +3,15 @@
 # 用法：复制成 ~/.ssh/config，把所有 <...> 替换成你自己的值。
 # 真实主机名 / 账号 / 密钥路径不要提交进 git。
 #
-# 说明：IdentityFile 沿用 RSA 是因为这是既有环境；新建仓的话建议
+# 说明：IdentityFile 沿用 RSA 是因为这是既有环境；新建环境的话请用 Ed25519
 #   ssh-keygen -t ed25519 -C "you@example.com"
-# 并把下面的路径换成 id_ed25519。
+# 并把下面的路径换成 id_ed25519。详见 README.md。
+
 
 Host <alias>
     HostName <actual-hostname>
     User <username>
+    IdentityFile ~/.ssh/id_ed25519
 
 
 # ---------------------------------------------------------------------------
@@ -37,7 +39,8 @@ Host work-a
 
 # ---------------------------------------------------------------------------
 # 内网机器：只有密码登录，且是多人共享账号
-#   -> 用 ControlMaster 复用首连，后续秒连（配合 SSH_ASKPASS，见 README）
+#   -> 用 ControlMaster 复用首连，后续秒连（配合 SSH_ASKPASS 白名单，见
+#      ssh-passwordless-setup.md；注意：不要设全局 SSH_ASKPASS_REQUIRE=force）
 # ---------------------------------------------------------------------------
 Host work-b
     HostName <work-b-hostname>
@@ -45,9 +48,10 @@ Host work-b
     ProxyCommand ssh -W %h:%p gateway
     ControlMaster auto
     # %C = 对 user/host/port 取哈希，避免长主机名撞上 macOS 的 Unix socket 路径上限（104 字节）
-    # 需要 OpenSSH 6.7+；同时保证 ~/.ssh/control 目录存在
+    # 需要 OpenSSH 6.7+；同时保证 ~/.ssh/control 目录存在（mkdir -p ~/.ssh/control）
     ControlPath ~/.ssh/control/%C
-    ControlPersist yes
+    # 用 10m 而不是 yes：网络抖动后不会长期挂着陈旧 socket
+    ControlPersist 10m
     ServerAliveInterval 120
     ServerAliveCountMax 5
     TCPKeepAlive yes
@@ -63,3 +67,17 @@ Host hpc
     IdentityFile ~/.ssh/id_rsa
     ProxyCommand ssh -W %h:%p gateway
     SetEnv TERM=xterm-256color
+
+
+# ---------------------------------------------------------------------------
+# 全局默认值 —— 必须放在文件末尾
+#
+# ssh 对每个参数取【第一个】获得的值，所以 Host * 放开头会压掉上面所有
+# 具体 Host 的设置（例如 ServerAliveInterval）。放到末尾才真正只是兼底。
+# ---------------------------------------------------------------------------
+Host *
+    AddKeysToAgent yes
+    IdentitiesOnly yes
+    # 没在具体 Host 里写过的，才落到这里
+    ServerAliveInterval 60
+    ServerAliveCountMax 3

@@ -1,12 +1,16 @@
 # 真实 SSH 配置：只保留模板 config.example 在仓库里
 ssh/config
 
+# SSH_ASKPASS 白名单：含真实主机名，只留 .example 在仓库里
+ssh/askpass-hosts
+
 # 密钥与密码材料：名字带 pass 的文件一律忽略，但脚本和文档除外
 # （否则 ssh/askpass-*.sh 这类通用代码会被静默吞掉）
 *pass*
 !*.sh
 !*.zsh
 !*.md
+!*.example
 *.pem
 *.key
 id_*
