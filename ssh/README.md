@@ -13,8 +13,12 @@
 [失败模式](./ssh-passwordless-setup.md#失败模式必读)。
 
 自己独占的机器怎么从「密码登录」收紧到「只认私钥」，见
-[server-hardening.md](./server-hardening.md)：公钥 → 关密码 → 关 root → 普通用户 + 需密码的 sudo，
-含每步验证、回滚和踩过的坑。
+[server-hardening.md](./server-hardening.md)：
+
+1. 公钥 → 关密码 → 关 root → 普通用户 + 需密码的 sudo
+2. 打补丁：清积压 → 装 `unattended-upgrades` → 只吃安全源、不自动重启
+
+含每步验证、回滚和踩过的坑（conffile 被覆盖、`kexec` 提问、`oldstable` 判断等）。
 
 ## 密钥
 

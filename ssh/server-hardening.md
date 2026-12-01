@@ -194,6 +194,11 @@ journalctl -u ssh | grep -c 'Failed password'               # 应停止增长
 | 改了配置没反应 | 忘了 `systemctl reload` | reload 不影响已有连接 |
 | Debian 上 `systemctl restart sshd` 说找不到 | Debian/Ubuntu 服务名是 `ssh`，`sshd` 只是别名 | `systemctl reload ssh` |
 | 关掉 root 后，控制台「远程连接」进不去 | 控制台用 root 登录，而 root 被禁 | 排查前先确认控制台用的哪个用户；保留它依赖的 key |
+| 升级时弹 `Should kexec-tools handle reboots?` | 内核升级拉入 `kexec-tools` | 选 **No**：云主机上跳过固件初始化收益为零 |
+| 升级后密码登录/root 登录自己又开了 | `/etc/ssh/sshd_config` 或 `/etc/sudoers` 被 dpkg 换成了维护者版本 | 包里提示 conffile 时选 **keep current version**；事后用 `sshd -T` / `sudo -k && sudo whoami` 复查 |
+| `'xterm-ghostty': unknown terminal type` | 服务器的 terminfo 库里没有本机终端的定义 | 把定义传过去并编译到用户目录（无需 sudo）：<br>`infocmp -x $TERM > /tmp/t.src`（本机）<br>`scp /tmp/t.src <host>:/tmp/`<br>`ssh <host> 'tic -x -o ~/.terminfo /tmp/t.src'` |
+| 自动更新“看着没装东西” | 只匹配 `codename=当前代号`，`-updates` / `-backports` 被 -32768 pin 掉了 | 这是 Debian 默认行为；用 `sudo unattended-upgrade --dry-run --debug` 确认排除动作 |
+| 以为系统还是 stable，其实已是 oldstable | 新稳定版发布后旧代号自动转 oldstable | 看 `/var/lib/apt/lists/*Release` 的 `Suite:` 和 `Date:`；`Date` 还在更新就说明安全补丁仍在流入 |
 
 ## 加新机器
 
@@ -232,18 +237,171 @@ sudo sshd -t && sudo systemctl reload ssh
 sudo cp /etc/sudoers.bak.<时间戳> /etc/sudoers && sudo visudo -c
 ```
 
+## 打补丁：先清积压，再开自动更新
+
+SSH 加固只挡「猜密码」。挡不住软件本身的已知漏洞。
+一台很久没更新的机器，166 个公开 CVE 摆在那里，比任何 SSH 配置的风险都大。
+
+顺序是：**先手工清一次积压，再交给自动更新**。积压太多时让自动更新慢慢磨，
+中间那几天仍然暴露。
+
+### 1. 先看积压多少
+
+```bash
+apt-get -s upgrade | grep -c '^Inst'
+apt-get -s upgrade | grep -ci security
+```
+
+### 2. 手工全量升级
+
+```bash
+sudo apt update
+sudo apt full-upgrade -y
+```
+
+两个交互提示要小心：
+
+| 提示 | 选 | 原因 |
+|---|---|---|
+| `Should kexec-tools handle reboots?` | **No** | 云主机上跳过固件初始化的收益为零，出问题时反而看不到引导过程 |
+| `Configuration file '/etc/ssh/sshd_config' ...` | **keep the current version** | 否则 `PasswordAuthentication no` / `PermitRootLogin no` 被打回默认 |
+| `Configuration file '/etc/sudoers' ...` | **keep the current version** | 否则 `NOPASSWD:ALL` 复活 |
+| `Restart services during package upgrades without asking?` | Yes | 省得逐个确认 |
+
+> 就算全按错了也不会锁死：`authorized_keys` 不受影响，密钥照样能登录，只是安全配置被打回，重做一次。
+
+内核升级后必须重启：
+
+```bash
+cat /var/run/reboot-required      # "*** System restart required ***"
+sudo reboot
+```
+
+### 3. 装 unattended-upgrades
+
+```bash
+sudo apt install -y unattended-upgrades
+sudo dpkg-reconfigure --priority=low unattended-upgrades   # 选 Yes
+```
+
+非交互写法（等价）：
+
+```bash
+printf '%s\n' \
+  'APT::Periodic::Update-Package-Lists "1";' \
+  'APT::Periodic::Unattended-Upgrade "1";' \
+  | sudo tee /etc/apt/apt.conf.d/20auto-upgrades
+sudo systemctl enable --now unattended-upgrades
+```
+
+### 4. 验证
+
+```bash
+cat /etc/apt/apt.conf.d/20auto-upgrades        # 两行都应为 "1"
+systemctl is-enabled unattended-upgrades       # enabled
+systemctl is-active unattended-upgrades        # active
+systemctl list-timers apt-daily-upgrade.timer --no-pager
+
+# 看实际启用的升级源（去掉注释）
+grep -vE '^\s*//|^\s*$' /etc/apt/apt.conf.d/50unattended-upgrades | head -30
+
+# 干跑：看它会动哪些包，以及哪些源被排除
+sudo unattended-upgrade --dry-run --debug 2>&1 | tail -25
+```
+
+### 5. 怎么读 Origins-Pattern
+
+Debian 12 默认只启用三行：
+
+```
+"origin=Debian,codename=${distro_codename},label=Debian";
+"origin=Debian,codename=${distro_codename},label=Debian-Security";
+"origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+```
+
+第一行看起来像「全量升级」，其实不是：它要求 **codename 必须等于当前代号**（如 `bookworm`），
+所以只匹配基础套件，不会跑到 `-updates` / `-backports` / testing。
+
+| 源 | codename | 是否被自动升级 |
+|---|---|---|
+| `bookworm` | `bookworm` | ✅（第一行）|
+| `bookworm-security` | `bookworm-security` | ✅（第二、三行）|
+| `bookworm-updates` | `bookworm-updates` | ❌ |
+| `bookworm-backports` | `bookworm-backports` | ❌ |
+
+干跑里能直接看到排除动作：
+
+```
+Marking not allowed ... bookworm-updates    with -32768 pin
+Marking not allowed ... bookworm-backports  with -32768 pin
+Packages blacklist due to conffile prompts: []     ← 你改过的 conffile 不会导致包被跳过
+```
+
+### 6. 默认不做的事
+
+| 项 | 默认值 | 含义 |
+|---|---|---|
+| `Automatic-Reboot` | 注释（即 `false`）| 内核更新后**不会自己重启**，只是出现 `/var/run/reboot-required` |
+| `Mail` | 注释 | 不发邮件 |
+| `Remove-Unused-Dependencies` | 注释（`false`）| 不自动删依赖 |
+| `Remove-Unused-Kernel-Packages` | `true` | **会**自动删旧内核 |
+
+想让它自动重启（裸机不建议）：
+
+```
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:00";
+```
+
+### 7. 判断系统是不是已经 oldstable
+
+自动更新照跑，但要知道自己在哪个支持阶段。看 Release 文件的 `Suite`：
+
+```bash
+for f in /var/lib/apt/lists/*Release; do
+  grep -H -E '^(Suite|Date):' "$f" 2>/dev/null
+done | grep -E 'Suite: (old)?stable'
+```
+
+```
+Suite: oldstable-security    Date: ...   ← 新稳定版已发布，当前在 oldstable + LTS
+Suite: stable-security       Date: ...   ← 当前正式稳定版
+```
+
+判断依据是 **`Date` 是否还在更新**，不是版本号。`Date` 是今天，就说明安全补丁还在流入。
+
+> 因为用的是 `codename=${distro_codename}`，将来 `do-release-upgrade` 升到新代号时，
+> 这套配置会自动跟着换，不需要改。
+
+### 8. 让普通用户能读日志
+
+`/var/log/unattended-upgrades/` 是 `root:adm 750`，普通用户读不到。加进 `adm` 组即可（只有读权限，无提权）：
+
+```bash
+sudo usermod -aG adm <user>     # 重新登录后生效
+tail /var/log/unattended-upgrades/unattended-upgrades.log
+```
+
 ## 这套做完还有没有事可做
 
 | 项 | 价值 | 说明 |
 |---|---|---|
+| **打补丁 + 自动安全更新** | **最高** | 见上一节。防的是软件本身的 CVE，不是登录手法 |
+| 管理员密码存密码管理器 | 高 | 它只用于 `sudo`，最容易被忘 |
+| 防火墙限源 IP | 中 | 有固定公网 IP 时最有用 |
 | `fail2ban` | 低 | 密码已关，无密可爆；主要作用是减少日志噪声 |
 | 改 SSH 端口 | 很低 | 只避开无差别扫描，不防有目标的攻击；要同步改防火墙和客户端配置 |
-| 防火墙限源 IP | 中 | 有固定公网 IP 时最有用 |
-| 自动安全更新 | 高 | `apt install unattended-upgrades`，比前面几项都重要 |
-| 管理员密码存密码管理器 | 高 | 它只用于 `sudo`，最容易被忘 |
+| 备份私钥 | 低 | 有控制台后路时不必要；多一份拷贝反而多一个泄露面 |
 
 ## 记录
 
-| 机器 | 日期 | 结果 |
-|---|---|---|
-| （占位） | — | 端口 22、密码登录关闭、root 登录关闭、`admin` + 密钥 + 需密码 sudo |
+| 项目 | 目标 |
+|---|---|
+| SSH 端口 | 22 |
+| 密码登录 | 关闭 |
+| root 登录 | 关闭 |
+| 日常用户 | 普通用户 + 密钥 |
+| sudo | 需要密码 |
+| 补丁 | 积压清零，每日自动装安全更新 |
+| 旧内核 | 自动清理 |
+| 后路 | 控制台 VNC / Workbench |
