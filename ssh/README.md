@@ -12,6 +12,10 @@
 把它做成全局开关会波及所有服务器，尤其不要设 `SSH_ASKPASS_REQUIRE=force`——原因见
 [失败模式](./ssh-passwordless-setup.md#失败模式必读)。
 
+自己独占的机器怎么从「密码登录」收紧到「只认私钥」，见
+[server-hardening.md](./server-hardening.md)：公钥 → 关密码 → 关 root → 普通用户 + 需密码的 sudo，
+含每步验证、回滚和踩过的坑。
+
 ## 密钥
 
 ```bash
