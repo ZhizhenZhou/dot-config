@@ -47,8 +47,8 @@ export PROXY_PORTS="<端口1> <端口2>"   # 只有一个端口就写一个
 [ -f <路径>/proxy.sh ] && source <路径>/proxy.sh
 ```
 
-装了多个代理客户端（例如 v2ray + Clash）时把端口都列进来，
-按顺序取第一个在监听的。
+装了多个代理客户端时把端口都列进来，按顺序取第一个在监听的。
+候选端口必须是 **mixed 端口**（同一端口同时接受 HTTP CONNECT 和 SOCKS5）。若你的客户端把 HTTP / SOCKS 分开监听，只填 HTTP 端口，并自行清掉 `all_proxy` / `ALL_PROXY`。
 
 可用命令：
 

@@ -9,6 +9,8 @@
 #   4. 手动切换：proxy on [端口] / proxy off / proxy status
 #
 # 只对 source 它的交互式 shell 生效，不影响非交互脚本与 cron。
+# 前置假设：候选端口必须是 mixed 端口（同一端口同时接受 HTTP CONNECT 和 SOCKS5）。
+# 若客户端把 HTTP / SOCKS 分开监听，只填 HTTP 端口，并自行 unset all_proxy ALL_PROXY。
 
 PROXY_PORTS="${PROXY_PORTS:-}"
 
