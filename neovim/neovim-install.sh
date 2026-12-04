@@ -32,7 +32,7 @@ set -euo pipefail
 DEFAULT_INSTALL_DIR=/usr/local/nvim
 
 usage() {
-  sed -n '4,20p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '4,23p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 case "${1:-}" in
@@ -54,22 +54,82 @@ expand_tilde() {
   esac
 }
 
-abs_path() {
-  case "$1" in
-    /*) printf '%s\n' "$1" ;;
-    *) printf '%s/%s\n' "$PWD" "$1" ;;
+normalize_slashes() {
+  local p
+  p=$(printf '%s\n' "$1" | sed 's|//*|/|g')
+  case "$p" in
+    /) printf '/\n' ;;
+    *) printf '%s\n' "${p%/}" ;;
   esac
 }
 
-is_unsafe_install_dir() {
+abs_path() {
+  local p
   case "$1" in
-    /|/bin|/sbin|/usr|/usr/local|/opt|/etc|/var|/tmp|"$HOME"|"$HOME/.local"|"$HOME/.local/opt"|"$HOME/.local/share"|"$HOME/bin"|"$HOME/.local/bin")
+    /*) p="$1" ;;
+    *) p="$PWD/$1" ;;
+  esac
+  normalize_slashes "$p"
+}
+
+has_dot_segment() {
+  case "$1" in
+    */../*|*/..|*/./*|*/.) return 0 ;;
+  esac
+  return 1
+}
+
+ancestor_accessible() {
+  local dir=$1
+  while [ ! -e "$dir" ] && [ "$dir" != "/" ]; do
+    dir=$(dirname "$dir")
+  done
+  [ -d "$dir" ] && [ -r "$dir" ] && [ -x "$dir" ]
+}
+
+is_unsafe_install_dir() {
+  has_dot_segment "$1" && return 0
+  case "$1" in
+    /|/bin|/sbin|/lib|/lib64|/usr|/usr/bin|/usr/sbin|/usr/lib|/usr/local|/usr/local/bin|/usr/local/sbin|\
+    /opt|/etc|/var|/tmp|/root|/home|/Users|/srv|\
+    /opt/homebrew|/opt/homebrew/*|/usr/local/Cellar/*|/usr/local/opt/*|/nix/store/*|\
+    "$HOME"|"$HOME/.local"|"$HOME/.local/opt"|"$HOME/.local/share"|"$HOME/bin"|"$HOME/.local/bin")
       return 0 ;;
+  esac
+  case "$(basename "$1")" in
+    *nvim*|*neovim*) ;;
+    *) return 0 ;;
   esac
   if [ "$1" = "$BIN_DIR" ]; then
     return 0
   fi
-  if [ -d "$1" ] && [ -n "$(ls -A "$1" 2>/dev/null || true)" ] && [ ! -e "$1/bin/nvim" ]; then
+  ancestor_accessible "$1" || return 0
+  if [ -e "$1" ] && [ ! -d "$1" ]; then
+    return 0
+  fi
+  if [ -d "$1" ]; then
+    [ -d "$1/.git" ] && return 0
+    if [ -n "$(ls -A "$1" 2>/dev/null)" ] && [ ! -e "$1/bin/nvim" ]; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
+is_unsafe_bin_dir() {
+  has_dot_segment "$1" && return 0
+  case "$1" in
+    /|/bin|/sbin|/lib|/lib64|/usr|/usr/bin|/usr/sbin|/usr/lib|\
+    /opt|/etc|/var|/tmp|/root|/home|/Users|/srv|\
+    /opt/homebrew|/opt/homebrew/*|/usr/local/Cellar/*|/usr/local/opt/*|/nix/store/*|\
+    "$HOME"|"$HOME/.local"|"$HOME/.local/opt"|"$HOME/.local/share")
+      return 0 ;;
+  esac
+  ancestor_accessible "$1" || return 0
+  if [ -e "$1" ] && [ ! -d "$1" ]; then
+    return 0
+  fi
+  if [ -e "$1/nvim" ] && [ ! -L "$1/nvim" ]; then
     return 0
   fi
   return 1
@@ -112,6 +172,12 @@ BIN_DIR=$(abs_path "$BIN_DIR")
 if is_unsafe_install_dir "$INSTALL_DIR"; then
   printf 'Refusing unsafe NVIM_INSTALL_DIR: %s\n' "$INSTALL_DIR" >&2
   printf 'Please pass a dedicated Neovim directory (for example: /usr/local/nvim or ~/.local/opt/nvim).\n' >&2
+  exit 1
+fi
+
+if is_unsafe_bin_dir "$BIN_DIR"; then
+  printf 'Refusing unsafe NVIM_BIN_DIR: %s\n' "$BIN_DIR" >&2
+  printf 'Target must be a writable bin directory (not /usr/bin or Homebrew/Nix), and %s/nvim must not be a regular file.\n' "$BIN_DIR" >&2
   exit 1
 fi
 

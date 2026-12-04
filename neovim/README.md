@@ -4,9 +4,9 @@
 
 ## 安装
 
-装最新版。
+需要 **Neovim ≥ 0.12**（配置依赖新版 `nvim-treesitter`）。
 
-优先用平台包管理器。有些包管理器不提供最新版，有些仓库里根本没有 neovim，这时用本目录的脚本下官方包：
+优先用平台包管理器；若包管理器版本低于 0.12（如 Debian 12 / Ubuntu 24.04 的 `apt`）或仓库里没有 neovim，用本目录的脚本下官方包：
 
 ```
 bash neovim-install.sh [-h|--help|--yes]
