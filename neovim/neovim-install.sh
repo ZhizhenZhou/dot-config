@@ -91,20 +91,25 @@ is_unsafe_install_dir() {
   has_dot_segment "$1" && return 0
   case "$1" in
     /|/bin|/sbin|/lib|/lib64|/usr|/usr/bin|/usr/sbin|/usr/lib|/usr/local|/usr/local/bin|/usr/local/sbin|\
-    /opt|/etc|/var|/tmp|/root|/home|/Users|/srv|\
+    /opt|/etc|/var|/tmp|/private/etc|/private/var|/private/tmp|/root|/var/root|/private/var/root|/home|/Users|/srv|\
     /opt/homebrew|/opt/homebrew/*|/usr/local/Cellar/*|/usr/local/opt/*|/nix/store/*|\
     "$HOME"|"$HOME/.local"|"$HOME/.local/opt"|"$HOME/.local/share"|"$HOME/bin"|"$HOME/.local/bin")
       return 0 ;;
   esac
+  if [ "$EUID" -ne 0 ]; then
+    case "$1" in
+      /root/*|/var/root/*|/private/var/root/*) return 0 ;;
+    esac
+  fi
   case "$(basename "$1")" in
     *nvim*|*neovim*) ;;
     *) return 0 ;;
   esac
-  if [ "$1" = "$BIN_DIR" ]; then
-    return 0
-  fi
   ancestor_accessible "$1" || return 0
   if [ -e "$1" ] && [ ! -d "$1" ]; then
+    return 0
+  fi
+  if [ -L "$1" ] && [ ! -d "$1" ]; then
     return 0
   fi
   if [ -d "$1" ]; then
@@ -119,14 +124,22 @@ is_unsafe_install_dir() {
 is_unsafe_bin_dir() {
   has_dot_segment "$1" && return 0
   case "$1" in
-    /|/bin|/sbin|/lib|/lib64|/usr|/usr/bin|/usr/sbin|/usr/lib|\
-    /opt|/etc|/var|/tmp|/root|/home|/Users|/srv|\
+    /|/bin|/sbin|/lib|/lib64|/usr|/usr/bin|/usr/sbin|/usr/lib|/usr/local|/usr/local/sbin|\
+    /opt|/etc|/var|/tmp|/private/etc|/private/var|/private/tmp|/root|/var/root|/private/var/root|/home|/Users|/srv|\
     /opt/homebrew|/opt/homebrew/*|/usr/local/Cellar/*|/usr/local/opt/*|/nix/store/*|\
     "$HOME"|"$HOME/.local"|"$HOME/.local/opt"|"$HOME/.local/share")
       return 0 ;;
   esac
+  if [ "$EUID" -ne 0 ]; then
+    case "$1" in
+      /root/*|/var/root/*|/private/var/root/*) return 0 ;;
+    esac
+  fi
   ancestor_accessible "$1" || return 0
   if [ -e "$1" ] && [ ! -d "$1" ]; then
+    return 0
+  fi
+  if [ -L "$1" ] && [ ! -d "$1" ]; then
     return 0
   fi
   if [ -e "$1/nvim" ] && [ ! -L "$1/nvim" ]; then
@@ -169,6 +182,7 @@ BIN_DIR=${BIN_DIR%/}
 INSTALL_DIR=$(abs_path "$INSTALL_DIR")
 BIN_DIR=$(abs_path "$BIN_DIR")
 
+# 1. 先校验原路径（拦住 /tmp、/root、不可进入的祖先目录等，避免后续 cd 裸报错）
 if is_unsafe_install_dir "$INSTALL_DIR"; then
   printf 'Refusing unsafe NVIM_INSTALL_DIR: %s\n' "$INSTALL_DIR" >&2
   printf 'Please pass a dedicated Neovim directory (for example: /usr/local/nvim or ~/.local/opt/nvim).\n' >&2
@@ -179,6 +193,41 @@ if is_unsafe_bin_dir "$BIN_DIR"; then
   printf 'Refusing unsafe NVIM_BIN_DIR: %s\n' "$BIN_DIR" >&2
   printf 'Target must be a writable bin directory (not /usr/bin or Homebrew/Nix), and %s/nvim must not be a regular file.\n' "$BIN_DIR" >&2
   exit 1
+fi
+
+# 2. 原路径通过后，对已存在目录解析软链接再校验真实路径（解析失败按 unsafe 处理）
+install_real=""
+if [ -d "$INSTALL_DIR" ]; then
+  install_real=$(CDPATH='' cd -P "$INSTALL_DIR" 2>/dev/null && pwd -P) || install_real=""
+  if [ -z "$install_real" ] || is_unsafe_install_dir "$install_real"; then
+    printf 'Refusing unsafe NVIM_INSTALL_DIR: %s (resolved: %s)\n' "$INSTALL_DIR" "${install_real:-<unresolvable>}" >&2
+    exit 1
+  fi
+fi
+
+bin_real=""
+if [ -d "$BIN_DIR" ]; then
+  bin_real=$(CDPATH='' cd -P "$BIN_DIR" 2>/dev/null && pwd -P) || bin_real=""
+  if [ -z "$bin_real" ] || is_unsafe_bin_dir "$bin_real"; then
+    printf 'Refusing unsafe NVIM_BIN_DIR: %s (resolved: %s)\n' "$BIN_DIR" "${bin_real:-<unresolvable>}" >&2
+    exit 1
+  fi
+fi
+
+# 3. BIN_DIR 不得等于或位于 INSTALL_DIR 内部（防止覆盖安装目录或触发 BSD ln -sfn 自毁循环）
+case "$BIN_DIR/" in
+  "$INSTALL_DIR"/*)
+    printf 'Refusing NVIM_BIN_DIR inside NVIM_INSTALL_DIR: %s\n' "$BIN_DIR" >&2
+    exit 1
+    ;;
+esac
+if [ -n "$bin_real" ]; then
+  case "$bin_real/" in
+    "$INSTALL_DIR"/* | "${install_real:-$INSTALL_DIR}"/*)
+      printf 'Refusing NVIM_BIN_DIR inside NVIM_INSTALL_DIR: %s -> %s\n' "$BIN_DIR" "$bin_real" >&2
+      exit 1
+      ;;
+  esac
 fi
 
 # --- 权限：只有写不进去时才需要 sudo，装用户目录时全程不需要 root ---
