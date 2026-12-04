@@ -31,12 +31,13 @@ set -u
 prompt="${1:-}"
 registry="${SSH_ASKPASS_HOSTS:-$HOME/.ssh/askpass-hosts}"
 
-host=$(printf '%s' "$prompt" | sed -n "s/^[^@]*@\([^ '):]*\).*/\1/p")
+clean_prompt=$(printf '%s' "$prompt" | sed 's/:[[:space:]]*$//')
+host=$(printf '%s' "$clean_prompt" | sed -n "s/^[^@]*@\([^ ')]*\).*/\1/p")
 [ -n "$host" ] || {
     printf 'askpass: 无法从提示符解析主机名 (prompt=%s)\n' "$prompt" >&2
     exit 1
 }
-prefix=${prompt%%@*}
+prefix=${clean_prompt%%@*}
 user=${prefix##*[ (]}
 
 [ -r "$registry" ] || {

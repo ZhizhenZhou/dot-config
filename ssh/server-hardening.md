@@ -167,7 +167,7 @@ sudo sed -i -E 's|^([[:space:]]*<user>[[:space:]]+ALL=\(ALL(:ALL)?\)[[:space:]]+
 sudo chmod 440 /tmp/sudoers.new
 sudo visudo -c -f /tmp/sudoers.new          # 不通过就停在这里，生产文件未动
 
-# ④ 替换（备份文件若放在 /etc/sudoers.d/ 下会被 sudo 读取，备份请移出或改名）
+# ④ 替换（@includedir 会跳过含 . 或 ~ 结尾的文件；移到 /root/ 防止日后手动改名误生效）
 sudo install -o root -g root -m 440 /tmp/sudoers.new "$TARGET"
 sudo mv "${TARGET}.bak.$TS" /root/
 sudo rm -f /tmp/sudoers.new

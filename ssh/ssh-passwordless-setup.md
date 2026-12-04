@@ -130,7 +130,7 @@ EOF
 ```bash
 printf '%s' '你的密码' > ~/.ssh/<server>-pass
 chmod 600 ~/.ssh/<server>-pass
-# askpass 脚本：cat ~/.ssh/<server>-pass
+# 取密码命令（置于白名单校验之后）：cat ~/.ssh/<server>-pass
 ```
 
 ### Windows — DPAPI 加密文件 + PowerShell
