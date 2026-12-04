@@ -35,14 +35,17 @@ echo "export PROMPT_HIDE_USER=1" >> ~/.zshenv
 ### 终端代理
 
 把 [proxy.sh](./proxy.sh) 放到任意位置（推荐 `~/.oh-my-zsh/custom/`），
-在 `~/.zshrc` 末尾加（路径按实际位置替换）：
+在 `~/.zshenv` 设置候选端口（本机值，不要提交进仓库），并在 `~/.zshrc` 末尾加载（路径按实际位置替换）：
 
 ```bash
-PROXY_PORTS="<端口1> <端口2>"   # 只有一个端口就写一个
-[ -f <路径>/proxy.sh ] && source <路径>/proxy.sh
+# ~/.zshenv
+export PROXY_PORTS="<端口1> <端口2>"   # 只有一个端口就写一个
 ```
 
-代理端口是本机值，不要提交进仓库。
+```bash
+# ~/.zshrc 末尾
+[ -f <路径>/proxy.sh ] && source <路径>/proxy.sh
+```
 
 装了多个代理客户端（例如 v2ray + Clash）时把端口都列进来，
 按顺序取第一个在监听的。
