@@ -71,12 +71,12 @@ security add-generic-password -a <account> -s <service> -w
 ### 2. 装脚本 + 建白名单
 
 ```bash
-curl -L -o ~/.ssh/askpass-keychain.sh \
+curl -fsSL -o ~/.ssh/askpass-keychain.sh \
   https://raw.githubusercontent.com/ZhizhenZhou/dot-config/main/ssh/askpass-keychain.sh
 chmod 700 ~/.ssh/askpass-keychain.sh
 
 cat > ~/.ssh/askpass-hosts <<'EOF'
-# <主机名>  <安全存储账户>:<安全存储名称>
+# <主机名> 或 <user>@<主机名>  <安全存储账户>:<安全存储名称>
 host.example.com   <account>:<service>
 EOF
 chmod 600 ~/.ssh/askpass-hosts
@@ -92,6 +92,11 @@ export DISPLAY="${DISPLAY:-dummy}"
 # 保险：清掉从旧终端继承来的值
 unset SSH_ASKPASS_REQUIRE SSH_KEYCHAIN_ACCOUNT SSH_KEYCHAIN_SERVICE
 ```
+
+> **注意 `DISPLAY` 的副作用**：OpenSSH 在无 TTY 时要求 `DISPLAY` 非空才会调用 `SSH_ASKPASS`，但把 `DISPLAY=dummy` 写进全局 `.zshenv` 可能误导部分工具（如 `matplotlib`、GUI 剪贴板、`pinentry`）以为当前有 X11 图形环境。若只希望针对 `ssh` 生效，可只把 `SSH_ASKPASS` 写进 `.zshenv`，再在 `.zshrc` 用轻量包装函数局部注入 `DISPLAY`（仅交互 shell 生效）：
+> ```sh
+> ssh() { DISPLAY="${DISPLAY:-dummy}" command ssh "$@"; }
+> ```
 
 ### 4. 验证
 
@@ -140,11 +145,12 @@ chmod 600 ~/.ssh/<server>-pass
 
 ## SSH config 示例
 
-```ssh-config
+```text
 Host <server-alias>
     HostName <actual-hostname>
     User <username>
-    ProxyCommand ssh -W %h:%p <jump-host>
+    ProxyJump <jump-host>
+    PubkeyAuthentication no
     ControlMaster auto
     ControlPath ~/.ssh/control/%C
     ControlPersist 10m

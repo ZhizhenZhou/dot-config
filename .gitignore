@@ -14,10 +14,7 @@ ssh/askpass-hosts
 *.pem
 *.key
 id_*
-!*.pub
 *.enc
-# 文档不该被上面的通配符误伤（如 passwordless 指南）
-!*.md
 
 # 操作系统噪声
 .DS_Store

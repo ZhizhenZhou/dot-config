@@ -69,12 +69,21 @@ stat -c '%a %U:%G %n' ~ ~/.ssh ~/.ssh/authorized_keys
 
 ### 3. 关闭密码登录
 
+Debian 12+ / Ubuntu 22.04+ 默认在 `/etc/ssh/sshd_config` 顶部有 `Include /etc/ssh/sshd_config.d/*.conf`，云镜像常在 `50-cloud-init.conf` 里开启密码登录。因为 OpenSSH 按**第一个**读到的值生效，优先用 `00-` 前缀 drop-in 压住它，还能避免 `apt` 升级覆写主配置：
+
 ```bash
-cp -a /etc/ssh/sshd_config /etc/ssh/sshd_config.bak.$(date +%Y%m%d-%H%M%S)
+# 先看主配置是否启用了 drop-in，以及现有配置位置
+grep -n '^Include' /etc/ssh/sshd_config
+grep -rnE '^\s*(PasswordAuthentication|PermitRootLogin)\b' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/ 2>/dev/null
 
-sed -i 's|^PasswordAuthentication yes$|PasswordAuthentication no|' /etc/ssh/sshd_config
+# 方式 A：主配置顶部有 Include /etc/ssh/sshd_config.d/*.conf（推荐）
+printf '%s\n' 'PasswordAuthentication no' | tee /etc/ssh/sshd_config.d/00-hardening.conf
 
-sshd -t                                    # 语法校验，失败就别往下走
+# 方式 B：没有 Include 时直接改主配置（先备份）
+# cp -a /etc/ssh/sshd_config /etc/ssh/sshd_config.bak.$(date +%Y%m%d-%H%M%S)
+# sed -i -E 's|^#?PasswordAuthentication[[:space:]]+.*|PasswordAuthentication no|' /etc/ssh/sshd_config
+
+sshd -t                                        # 语法校验，失败就别往下走
 sshd -T | grep -i '^passwordauthentication '   # 必须输出 no
 systemctl reload ssh
 ```
@@ -112,17 +121,23 @@ ssh <user>@<host> 'whoami; sudo -n whoami'     # 两个都要对
 确认后：
 
 ```bash
-cp -a /etc/ssh/sshd_config /etc/ssh/sshd_config.bak.$(date +%Y%m%d-%H%M%S)
-sed -i 's|^PermitRootLogin prohibit-password$|PermitRootLogin no|' /etc/ssh/sshd_config
+# 方式 A：对应上一步的 drop-in 文件（推荐）
+printf '%s\n' 'PermitRootLogin no' | tee -a /etc/ssh/sshd_config.d/00-hardening.conf
+
+# 方式 B：直接改主配置（覆盖 yes 或 prohibit-password）
+# cp -a /etc/ssh/sshd_config /etc/ssh/sshd_config.bak.$(date +%Y%m%d-%H%M%S)
+# sed -i -E 's|^#?PermitRootLogin[[:space:]]+.*|PermitRootLogin no|' /etc/ssh/sshd_config
+
 sshd -t && sshd -T | grep -i '^permitrootlogin '   # 必须 no
 systemctl reload ssh
 ```
 
 ### 6. 让 sudo 需要密码
 
-云镜像默认常是 `NOPASSWD:ALL`，意味着**拿到私钥就等于拿到 root**。改掉它。
+云镜像默认常是 `NOPASSWD:ALL`（常见于 `/etc/sudoers.d/90-cloud-init-users` 或 `/etc/sudoers`），意味着**拿到私钥就等于拿到 root**。改掉它。
+注意：`sudoers` 按**最后一条匹配规则**生效，所以必须找出所有包含 `NOPASSWD` 的文件一并处理。
 
-先确认没有自动化依赖免密 sudo：
+先确认没有自动化依赖免密 sudo，并定位规则所在文件：
 
 ```bash
 crontab -l; sudo crontab -l
@@ -130,6 +145,7 @@ ls /etc/cron.d/ /etc/cron.daily/
 systemctl list-timers --all
 command -v docker && docker ps
 grep -rl 'sudo' /home/<user> /opt /usr/local/bin 2>/dev/null
+sudo grep -rn 'NOPASSWD' /etc/sudoers /etc/sudoers.d/
 ```
 
 **顺序不能反：先设密码，再改 sudoers。**
@@ -142,16 +158,18 @@ sudo passwd -S <user>          # 期望第二列是 P（原来可能是 L）
 # ② 确认 sudo 仍可用
 sudo -n whoami
 
-# ③ 在临时副本上改，校验通过才替换
+# ③ 在临时副本上改（TARGET 取自上面的 grep 结果，如 /etc/sudoers.d/90-cloud-init-users）
+TARGET=/etc/sudoers.d/90-cloud-init-users
 TS=$(date +%Y%m%d-%H%M%S)
-sudo cp -a /etc/sudoers /etc/sudoers.bak.$TS
-sudo cp /etc/sudoers /tmp/sudoers.new
-sudo sed -i 's|^<user>[[:space:]]*ALL=(ALL)[[:space:]]*NOPASSWD:ALL|<user> ALL=(ALL) ALL|' /tmp/sudoers.new
+sudo cp -a "$TARGET" "${TARGET}.bak.$TS"
+sudo cp "$TARGET" /tmp/sudoers.new
+sudo sed -i -E 's|^([[:space:]]*<user>[[:space:]]+ALL=\(ALL(:ALL)?\)[[:space:]]+)NOPASSWD:[[:space:]]*ALL|\1ALL|' /tmp/sudoers.new
 sudo chmod 440 /tmp/sudoers.new
 sudo visudo -c -f /tmp/sudoers.new          # 不通过就停在这里，生产文件未动
 
-# ④ 替换
-sudo install -o root -g root -m 440 /tmp/sudoers.new /etc/sudoers
+# ④ 替换（备份文件若放在 /etc/sudoers.d/ 下会被 sudo 读取，备份请移出或改名）
+sudo install -o root -g root -m 440 /tmp/sudoers.new "$TARGET"
+sudo mv "${TARGET}.bak.$TS" /root/
 sudo rm -f /tmp/sudoers.new
 sudo visudo -c
 
@@ -229,12 +247,14 @@ ssh <user>@<host> 'sed -i "/<注释>/d" ~/.ssh/authorized_keys'
 ## 撤销与回滚
 
 ```bash
-# 恢复密码登录（在机器上，或走控制台）
-sudo cp /etc/ssh/sshd_config.bak.<时间戳> /etc/ssh/sshd_config
+# 恢复密码登录 / root 登录（在机器上，或走控制台）
+sudo rm -f /etc/ssh/sshd_config.d/00-hardening.conf
+# 若用的是方式 B（改主配置）：
+# sudo cp /etc/ssh/sshd_config.bak.<时间戳> /etc/ssh/sshd_config
 sudo sshd -t && sudo systemctl reload ssh
 
-# 恢复免密 sudo
-sudo cp /etc/sudoers.bak.<时间戳> /etc/sudoers && sudo visudo -c
+# 恢复免密 sudo（$TARGET 为原 sudoers 文件路径）
+sudo install -o root -g root -m 440 /root/<文件名>.bak.<时间戳> "$TARGET" && sudo visudo -c
 ```
 
 ## 打补丁：先清积压，再开自动更新

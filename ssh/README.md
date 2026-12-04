@@ -49,7 +49,8 @@ ssh-copy-id -i ~/.ssh/id_ed25519.pub <user>@<host>
 
 ```bash
 mkdir -p ~/.ssh ~/.ssh/control && chmod 700 ~/.ssh
-curl -L -o ~/.ssh/config https://raw.githubusercontent.com/ZhizhenZhou/dot-config/main/ssh/config.example
+curl -fsSL -o ~/.ssh/config https://raw.githubusercontent.com/ZhizhenZhou/dot-config/main/ssh/config.example
+chmod 600 ~/.ssh/config
 $EDITOR ~/.ssh/config
 ```
 

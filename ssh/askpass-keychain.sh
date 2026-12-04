@@ -4,10 +4,12 @@
 # 白名单式：只有登记在 ~/.ssh/askpass-hosts 里的主机才会拿到密码。
 # 未登记 → 直接失败，避免把 A 服务器的密码发到 B 服务器（既登不上，又泄露凭据）。
 #
-# ~/.ssh/askpass-hosts 每行一台：
-#   <主机名>  <Keychain账户>:<Keychain名称>
+# ~/.ssh/askpass-hosts 每行一台（支持只写主机名，或 user@主机名 精确限定账号）：
+#   <主机名>         <Keychain账户>:<Keychain名称>
+#   <user>@<主机名>  <Keychain账户>:<Keychain名称>
 # 例：
-#   host.example.com  <account>:<service>
+#   host.example.com       <account>:<service>
+#   shared@host.example.com <account>:<service>
 #
 # 存入密码（macOS）：
 #   security add-generic-password -a <账户> -s <名称> -w
@@ -23,24 +25,33 @@ set -u
 }
 
 # ssh 调用 askpass 时会把提示符作为 $1 传进来。
-# 形如：user@host.example.com's password:
+# 常见格式：
+#   user@host.example.com's password:
+#   (user@host.example.com) Password:
 prompt="${1:-}"
 registry="${SSH_ASKPASS_HOSTS:-$HOME/.ssh/askpass-hosts}"
 
-host=$(printf '%s' "$prompt" | sed -n "s/^[^@]*@\([^ ']*\).*/\1/p")
+host=$(printf '%s' "$prompt" | sed -n "s/^[^@]*@\([^ '):]*\).*/\1/p")
 [ -n "$host" ] || {
     printf 'askpass: 无法从提示符解析主机名 (prompt=%s)\n' "$prompt" >&2
     exit 1
 }
+prefix=${prompt%%@*}
+user=${prefix##*[ (]}
 
 [ -r "$registry" ] || {
     printf 'askpass: 白名单不存在或不可读: %s\n' "$registry" >&2
     exit 1
 }
 
-entry=$(awk -v h="$host" '$1 == h && NF >= 2 { print $2; exit }' "$registry")
+entry=$(awk -v u="$user" -v h="$host" '
+  $1 ~ /^#/ || NF < 2 { next }
+  u != "" && $1 == (u "@" h) { exact = $2; exit }
+  $1 == h && fallback == "" { fallback = $2 }
+  END { print (exact != "" ? exact : fallback) }
+' "$registry")
 [ -n "$entry" ] || {
-    printf 'askpass: %s 未登记，拒绝提供密码（登记表: %s）\n' "$host" "$registry" >&2
+    printf 'askpass: %s 未登记，拒绝提供密码（登记表: %s）\n' "${user:+$user@}$host" "$registry" >&2
     exit 1
 }
 

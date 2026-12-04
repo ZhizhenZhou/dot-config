@@ -33,7 +33,7 @@ Host work-a
     HostName <work-a-hostname>
     User <username>
     IdentityFile ~/.ssh/id_rsa
-    ProxyCommand ssh -W %h:%p gateway
+    ProxyJump gateway
     SetEnv TERM=xterm-256color
 
 
@@ -45,7 +45,8 @@ Host work-a
 Host work-b
     HostName <work-b-hostname>
     User <shared-account>
-    ProxyCommand ssh -W %h:%p gateway
+    ProxyJump gateway
+    PubkeyAuthentication no
     ControlMaster auto
     # %C = 对 user/host/port 取哈希，避免长主机名撞上 macOS 的 Unix socket 路径上限（104 字节）
     # 需要 OpenSSH 6.7+；同时保证 ~/.ssh/control 目录存在（mkdir -p ~/.ssh/control）
@@ -65,7 +66,7 @@ Host hpc
     HostName <hpc-hostname>
     User <username>
     IdentityFile ~/.ssh/id_rsa
-    ProxyCommand ssh -W %h:%p gateway
+    ProxyJump gateway
     SetEnv TERM=xterm-256color
 
 
@@ -77,6 +78,9 @@ Host hpc
 # ---------------------------------------------------------------------------
 Host *
     AddKeysToAgent yes
+    # macOS 将密钥口令存入 Keychain；IgnoreUnknown 让 Linux 等平台自动忽略该选项
+    IgnoreUnknown UseKeychain
+    UseKeychain yes
     IdentitiesOnly yes
     # 没在具体 Host 里写过的，才落到这里
     ServerAliveInterval 60

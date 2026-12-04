@@ -3,8 +3,9 @@
 # 用法：复制成 ~/.ssh/askpass-hosts（chmod 600），把 <...> 换成实际值。
 # 真实主机名不进 git（见根目录 .gitignore）。
 #
-# 格式：每行 <主机名>  <安全存储账户>:<安全存储名称>
+# 格式：每行 <主机名> 或 <user>@<主机名>  <安全存储账户>:<安全存储名称>
 #   macOS 的"账户/名称"对应 security add-generic-password 的 -a / -s
+#   写 user@主机名 可避免同主机切换账号时误送密码；优先级高于仅主机名
 #
 # 语义：
 #   - 只有登记在这里的主机，才会在"无 TTY"（脚本 / cron / agent）时自动取密码
@@ -14,4 +15,4 @@
 # 加一台服务器 = 加一行；删掉某行 = 该主机立刻退回原版 ssh 行为。
 
 # 例：内网共享账号，只有密码登录
-# host.example.com   <account>:<service>
+# shared@host.example.com   <account>:<service>
