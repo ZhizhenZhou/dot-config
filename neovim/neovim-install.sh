@@ -12,7 +12,7 @@
 # Usage:
 #   bash neovim-install.sh                              # 交互式询问安装目录
 #   bash neovim-install.sh --yes                        # 不询问，用默认 /usr/local/nvim
-#   sudo bash neovim-install.sh                         # 装到 /usr/local（需要 root）
+#   sudo bash neovim-install.sh                         # 装到 /usr/local/nvim（需要 root）
 #   NVIM_INSTALL_DIR=~/.local/opt/nvim \
 #   NVIM_BIN_DIR=~/.local/bin bash neovim-install.sh    # 装到用户目录，无需 sudo
 #   NVIM_VERSION=v0.12.6 bash neovim-install.sh         # 指定版本
@@ -45,12 +45,42 @@ esac
 ASSUME_YES=0
 if [ "${1:-}" = "--yes" ]; then ASSUME_YES=1; fi
 
+expand_tilde() {
+  # shellcheck disable=SC2088
+  case "$1" in
+    "~") printf '%s\n' "$HOME" ;;
+    "~/"*) printf '%s/%s\n' "$HOME" "${1#??}" ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+
+abs_path() {
+  case "$1" in
+    /*) printf '%s\n' "$1" ;;
+    *) printf '%s/%s\n' "$PWD" "$1" ;;
+  esac
+}
+
+is_unsafe_install_dir() {
+  case "$1" in
+    /|/bin|/sbin|/usr|/usr/local|/opt|/etc|/var|/tmp|"$HOME"|"$HOME/.local"|"$HOME/.local/opt"|"$HOME/.local/share"|"$HOME/bin"|"$HOME/.local/bin")
+      return 0 ;;
+  esac
+  if [ "$1" = "$BIN_DIR" ]; then
+    return 0
+  fi
+  if [ -d "$1" ] && [ -n "$(ls -A "$1" 2>/dev/null || true)" ] && [ ! -e "$1/bin/nvim" ]; then
+    return 0
+  fi
+  return 1
+}
+
 # --- 安装路径：env 优先，其次交互询问，最后默认值 ---
 
 INSTALL_DIR_FROM_ENV=0
 if [ -n "${NVIM_INSTALL_DIR:-}" ]; then
   INSTALL_DIR_FROM_ENV=1
-  INSTALL_DIR=$NVIM_INSTALL_DIR
+  INSTALL_DIR=$(expand_tilde "$NVIM_INSTALL_DIR")
 else
   INSTALL_DIR=$DEFAULT_INSTALL_DIR
 fi
@@ -58,7 +88,7 @@ fi
 BIN_DIR_FROM_ENV=0
 if [ -n "${NVIM_BIN_DIR:-}" ]; then
   BIN_DIR_FROM_ENV=1
-  BIN_DIR=$NVIM_BIN_DIR
+  BIN_DIR=$(expand_tilde "$NVIM_BIN_DIR")
 else
   BIN_DIR=$(dirname "$INSTALL_DIR")/bin
 fi
@@ -67,7 +97,7 @@ if [ "$ASSUME_YES" -eq 0 ] && [ "$INSTALL_DIR_FROM_ENV" -eq 0 ] && [ -t 0 ]; the
   printf 'Install Neovim to [%s]: ' "$INSTALL_DIR" >&2
   read -r answer || answer=""
   if [ -n "$answer" ]; then
-    INSTALL_DIR=$answer
+    INSTALL_DIR=$(expand_tilde "$answer")
     [ "$BIN_DIR_FROM_ENV" -eq 1 ] || BIN_DIR=$(dirname "$INSTALL_DIR")/bin
   fi
 fi
@@ -76,6 +106,14 @@ INSTALL_DIR=${INSTALL_DIR%/}
 BIN_DIR=${BIN_DIR%/}
 [ -n "$INSTALL_DIR" ] || INSTALL_DIR=$DEFAULT_INSTALL_DIR
 [ -n "$BIN_DIR" ] || BIN_DIR=$(dirname "$INSTALL_DIR")/bin
+INSTALL_DIR=$(abs_path "$INSTALL_DIR")
+BIN_DIR=$(abs_path "$BIN_DIR")
+
+if is_unsafe_install_dir "$INSTALL_DIR"; then
+  printf 'Refusing unsafe NVIM_INSTALL_DIR: %s\n' "$INSTALL_DIR" >&2
+  printf 'Please pass a dedicated Neovim directory (for example: /usr/local/nvim or ~/.local/opt/nvim).\n' >&2
+  exit 1
+fi
 
 # --- 权限：只有写不进去时才需要 sudo，装用户目录时全程不需要 root ---
 
@@ -229,6 +267,7 @@ case ":$PATH:" in
   *":$BIN_DIR:"*) ;;
   *)
     printf '\nAdd it to your PATH (this script never edits your dotfiles):\n'
+    # shellcheck disable=SC2016
     printf '  export PATH="%s:$PATH"\n' "$BIN_DIR"
     ;;
 esac

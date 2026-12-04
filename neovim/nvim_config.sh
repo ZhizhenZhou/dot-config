@@ -15,9 +15,12 @@ ensure_line() {
     _pattern="$2"
     _line="$3"
     [ -f "$_file" ] || touch "$_file"
-    if grep -qs "$_pattern" "$_file"; then
+    if grep -qs "^[[:space:]]*$_pattern" "$_file"; then
         printf 'skip      %s\n' "$_line"
     else
+        if [ -s "$_file" ] && [ -n "$(tail -c 1 "$_file")" ]; then
+            printf '\n' >> "$_file"
+        fi
         printf '%s\n' "$_line" >> "$_file"
         printf 'added     %s (-> %s)\n' "$_line" "$_file"
     fi
