@@ -4,7 +4,7 @@
 # 会改动：
 #   1. $ZSH_CUSTOM/plugins/  克隆 zsh-autosuggestions、zsh-syntax-highlighting（已存在则跳过）
 #   2. $ZSH_CUSTOM/themes/   下载 zzz.zsh-theme（每次覆盖，保证与仓库一致）
-#   3. $ZDOTDIR/.zshrc       改写 ZSH_THEME 与 plugins= 两行（已配置则跳过；改写前备份为 .zshrc.bak.<时间戳>）
+#   3. $ZDOTDIR/.zshrc       改写 ZSH_THEME 与 plugins= 两行（已配置则跳过；原地改写，不留备份）
 
 set -eu
 
@@ -58,15 +58,14 @@ if grep -q '^ZSH_THEME="zzz"' "$ZSHRC" \
     && grep -q '^plugins=(git z zsh-autosuggestions zsh-syntax-highlighting)' "$ZSHRC"; then
     printf 'skip      %s (已配置)\n' "$ZSHRC"
 else
-    backup="$ZSHRC.bak.$(date +%Y%m%d-%H%M%S)"
-    cp "$ZSHRC" "$backup"
-    # -i.bak2 在 GNU/BSD sed 上行为一致；改写成功后删掉 sed 的临时副本，保留 cp 的备份
+    # 原地改写：只有 ZSH_THEME= / plugins=( 两行会被替换，其余内容不动
+    # -i.bak2 在 GNU/BSD sed 上行为一致；改写成功后立刻删掉 sed 的临时副本
     sed -i.bak2 \
         -e 's/^ZSH_THEME=.*/ZSH_THEME="zzz"/' \
         -e 's/^plugins=(.*/plugins=(git z zsh-autosuggestions zsh-syntax-highlighting)/' \
         "$ZSHRC"
     rm -f "$ZSHRC.bak2"
-    printf 'installed %s (备份: %s)\n' "$ZSHRC" "$backup"
+    printf 'installed %s\n' "$ZSHRC"
 
     # 校验：文件里没有这两行时 sed 不会改任何东西，不能假装成功
     grep -q '^ZSH_THEME="zzz"' "$ZSHRC" \
