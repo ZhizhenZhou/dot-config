@@ -42,4 +42,4 @@ sh -c "$(curl -fsSL https://raw.githubusercontent.com/ZhizhenZhou/dot-config/mai
 | `node.js` ≥ 20 | LSP 运行时 |
 | Nerd Font | 终端图标 |
 
-优先用平台包管理器装；没有这个包或版本不满足时，用官方安装包。
+优先用 [deps/](../deps/README.md) 中的 `Brewfile`（macOS）或 `mise.toml`（Linux/WSL）声明式安装；系统级编译工具（`gcc`、`make`、`unzip`）走平台包管理器。

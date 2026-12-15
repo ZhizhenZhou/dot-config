@@ -1,0 +1,11 @@
+# macOS 基础依赖与运行环境（配合 brew bundle --file=deps/Brewfile）
+
+brew "git"
+brew "curl"
+brew "neovim"
+brew "ripgrep"
+brew "node"
+brew "shellcheck"
+
+# 终端图标字体（Neovim / 主题图标需要 Nerd Font）
+cask "font-jetbrains-mono-nerd-font"
