@@ -71,17 +71,10 @@ Host hpc
 
 
 # ---------------------------------------------------------------------------
-# 全局默认值 —— 必须放在文件末尾
+# 全局默认值 —— 必须放在文件末尾，且前面保留 Host *
 #
-# ssh 对每个参数取【第一个】获得的值，所以 Host * 放开头会压掉上面所有
-# 具体 Host 的设置（例如 ServerAliveInterval）。放到末尾才真正只是兼底。
+# 1. ssh 对每个参数取【第一个】获得的值，放到末尾才真正只是兜底；
+# 2. 必须写 Host * 重置作用域，否则 Include 会被吸进上一个 Host hpc 块里。
 # ---------------------------------------------------------------------------
 Host *
-    AddKeysToAgent yes
-    # macOS 将密钥口令存入 Keychain；IgnoreUnknown 让 Linux 等平台自动忽略该选项
-    IgnoreUnknown UseKeychain
-    UseKeychain yes
-    IdentitiesOnly yes
-    # 没在具体 Host 里写过的，才落到这里
-    ServerAliveInterval 60
-    ServerAliveCountMax 3
+    Include config.common

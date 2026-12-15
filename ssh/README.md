@@ -47,16 +47,23 @@ ssh-copy-id -i ~/.ssh/id_ed25519.pub <user>@<host>
 
 ## 配置
 
+使用 `Include` 分层：本机真实主机写在 `~/.ssh/config`（不进 git），末尾通过 `Host *` + `Include config.common` 复用仓库里持续维护的通用默认值。
+
+**方式 A：已 clone 本仓库（推荐，软链双向同步）**
+
 ```bash
-mkdir -p ~/.ssh ~/.ssh/control && chmod 700 ~/.ssh
-curl -fsSL -o ~/.ssh/config https://raw.githubusercontent.com/ZhizhenZhou/dot-config/main/ssh/config.example
-chmod 600 ~/.ssh/config
-$EDITOR ~/.ssh/config
+sh ssh/install.sh
 ```
 
-`config` 中所有 `<...>` 替换为本机实际值。
+**方式 B：无本地仓库，远程初始化**
 
-> `~/.ssh/control` 必须存在，`ControlPath ~/.ssh/control/%C` 才能建立 socket。
+```bash
+sh -c "$(curl -fsSL https://raw.githubusercontent.com/ZhizhenZhou/dot-config/main/ssh/install.sh)"
+```
+
+首次生成 `~/.ssh/config` 后用 `$EDITOR ~/.ssh/config` 把所有 `<...>` 替换为本机实际值。
+
+> `~/.ssh/control` 必须存在，`ControlPath ~/.ssh/control/%C` 才能建立 socket；`Include config.common` 前必须保留 `Host *`，否则会被上一条 `Host` 块吞掉作用域。
 
 ## 密码自动填充
 

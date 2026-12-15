@@ -1,0 +1,18 @@
+# ~/.ssh/config.common —— 通用默认值（无主机名/账号等隐私，由本仓库维护）
+#
+# 用法：在 ~/.ssh/config 末尾通过以下两行引入：
+#   Host *
+#       Include config.common
+#
+# 注意：必须在 Include 前显式写 Host *，否则紧跟在具体 Host 块后面的 Include
+# 只会对那个 Host 生效；且必须放在 ~/.ssh/config 末尾，确保上方 Host 的参数优先。
+
+Host *
+    AddKeysToAgent yes
+    # macOS 将密钥口令存入 Keychain；IgnoreUnknown 让 Linux 等平台自动忽略该选项
+    IgnoreUnknown UseKeychain
+    UseKeychain yes
+    IdentitiesOnly yes
+    # 没在具体 Host 里写过的，才落到这里
+    ServerAliveInterval 60
+    ServerAliveCountMax 3
