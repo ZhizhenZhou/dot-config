@@ -3,7 +3,7 @@
 #
 # 会改动：
 #   1. $ZSH_CUSTOM/plugins/  克隆 zsh-autosuggestions、zsh-syntax-highlighting（已存在则跳过）
-#   2. $ZSH_CUSTOM/themes/   下载 zzz.zsh-theme（每次覆盖，保证与仓库一致）
+#   2. $ZSH_CUSTOM/themes/   软链（本地仓库）或下载（远程）zzz.zsh-theme
 #   3. $ZDOTDIR/.zshrc       改写 ZSH_THEME 与 plugins= 两行（已配置则跳过；原地改写，不留备份）
 
 set -eu
@@ -40,13 +40,13 @@ ensure_plugin() {
 ensure_plugin "zsh-autosuggestions" "https://github.com/zsh-users/zsh-autosuggestions.git"
 ensure_plugin "zsh-syntax-highlighting" "https://github.com/zsh-users/zsh-syntax-highlighting.git"
 
-# --- 主题：本地同目录存在则优先复制，否则从仓库下载（目录不存在则创建） ---
+# --- 主题：本地同目录存在则建软链（双向同步），否则从仓库下载（目录不存在则创建） ---
 
 mkdir -p "$ZSH_CUSTOM/themes"
 SCRIPT_DIR=$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)
 if [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/zzz.zsh-theme" ]; then
-    cp "$SCRIPT_DIR/zzz.zsh-theme" "$ZSH_CUSTOM/themes/zzz.zsh-theme"
-    printf 'installed theme zzz.zsh-theme (local)\n'
+    ln -sfn "$SCRIPT_DIR/zzz.zsh-theme" "$ZSH_CUSTOM/themes/zzz.zsh-theme"
+    printf 'linked    theme zzz.zsh-theme -> %s/zzz.zsh-theme\n' "$SCRIPT_DIR"
 else
     curl -fsSL -o "$ZSH_CUSTOM/themes/zzz.zsh-theme" "$REPO_RAW/zzz.zsh-theme"
     printf 'installed theme zzz.zsh-theme\n'

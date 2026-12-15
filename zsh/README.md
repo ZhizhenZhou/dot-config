@@ -18,6 +18,14 @@ sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/too
 
 ## 应用本仓库配置
 
+**已 clone 本仓库（推荐，主题自动建软链保持同步）：**
+
+```bash
+sh zsh/install.sh
+```
+
+**无本地仓库，远程初始化：**
+
 ```bash
 sh -c "$(curl -fsSL https://raw.githubusercontent.com/ZhizhenZhou/dot-config/main/zsh/install.sh)"
 ```
@@ -34,7 +42,7 @@ echo "export PROMPT_HIDE_USER=1" >> ~/.zshenv
 
 ### 终端代理
 
-把 [proxy.sh](./proxy.sh) 放到任意位置（推荐 `~/.oh-my-zsh/custom/`），
+把 [proxy.sh](./proxy.sh) 软链或复制到任意位置（推荐软链到 `~/.config/zsh/proxy.sh` 或复制到 `~/.oh-my-zsh/custom/`），
 在 `~/.zshenv` 设置候选端口（本机值，不要提交进仓库），并在 `~/.zshrc` 末尾加载（路径按实际位置替换）：
 
 ```bash

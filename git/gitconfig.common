@@ -1,0 +1,29 @@
+# 通用 Git 默认配置（无个人隐私信息，由 git/install.sh 接入 ~/.gitconfig）
+
+[init]
+    defaultBranch = main
+
+[core]
+    quotepath = false
+
+[pull]
+    rebase = true
+
+[rebase]
+    autoStash = true
+
+[fetch]
+    prune = true
+
+[diff]
+    algorithm = histogram
+    colorMoved = default
+
+[merge]
+    conflictstyle = diff3
+
+[rerere]
+    enabled = true
+
+[push]
+    autoSetupRemote = true
