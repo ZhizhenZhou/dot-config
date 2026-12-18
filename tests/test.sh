@@ -16,8 +16,7 @@ sh -n \
   "$REPO/ssh/install.sh" \
   "$REPO/zsh/install.sh" \
   "$REPO/zsh/proxy.sh" \
-  "$REPO/neovim/nvim_config.sh" \
-  "$REPO/git/install.sh"
+  "$REPO/neovim/nvim_config.sh"
 bash -n "$REPO/neovim/neovim-install.sh" "$REPO/tests/test.sh"
 
 shellcheck \
@@ -27,7 +26,6 @@ shellcheck \
   "$REPO/zsh/proxy.sh" \
   "$REPO/neovim/nvim_config.sh" \
   "$REPO/neovim/neovim-install.sh" \
-  "$REPO/git/install.sh" \
   "$REPO/tests/test.sh"
 
 echo "==> 2. neovim-install.sh 路径安全与端到端测试"
@@ -247,26 +245,5 @@ else
     exit 1
   fi
 fi
-
-echo "==> 6. git 模块校验"
-HOME="$T/home" sh "$REPO/git/install.sh" >/dev/null
-[ -f "$T/home/.gitconfig.common" ] && [ ! -L "$T/home/.gitconfig.common" ]
-grep -q 'path = ~/.gitconfig.common' "$T/home/.gitconfig"
-grep -q 'path = ~/.gitconfig.local' "$T/home/.gitconfig"
-# 二次执行幂等
-before_git=$(wc -l < "$T/home/.gitconfig")
-HOME="$T/home" sh "$REPO/git/install.sh" >/dev/null
-[ "$before_git" -eq "$(wc -l < "$T/home/.gitconfig")" ]
-
-cat > "$T/home/.gitconfig.local" <<'EOF'
-[user]
-    name = Test User
-    email = test@example.com
-[init]
-    defaultBranch = trunk
-EOF
-[ "$(HOME="$T/home" git config --file "$T/home/.gitconfig" --includes --get user.name)" = "Test User" ]
-[ "$(HOME="$T/home" git config --file "$T/home/.gitconfig" --includes --get init.defaultBranch)" = "trunk" ]
-[ "$(HOME="$T/home" git config --file "$T/home/.gitconfig" --includes --get pull.rebase)" = "true" ]
 
 echo "ALL_TESTS_PASSED ($OS/$ARCH)"
