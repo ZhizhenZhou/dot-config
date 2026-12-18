@@ -1,9 +1,0 @@
-# 跨平台运行时与 CLI 工具清单（macOS / Linux / WSL 通用）
-# 部署：ln -sfn <repo>/deps/mise.toml ~/.config/mise/config.toml && mise install
-
-[tools]
-node = "lts"
-ripgrep = "latest"
-# 可选：若希望由 mise 统一管理 Neovim 或 ShellCheck 版本，取消对应行注释
-# neovim = "latest"
-# shellcheck = "latest"

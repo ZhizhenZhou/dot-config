@@ -248,7 +248,7 @@ else
   fi
 fi
 
-echo "==> 6. git 模块与 deps/mise.toml 校验"
+echo "==> 6. git 模块校验"
 HOME="$T/home" sh "$REPO/git/install.sh" >/dev/null
 [ -L "$T/home/.gitconfig.common" ]
 grep -q 'path = ~/.gitconfig.common' "$T/home/.gitconfig"
@@ -268,16 +268,5 @@ EOF
 [ "$(HOME="$T/home" git config --file "$T/home/.gitconfig" --includes --get user.name)" = "Test User" ]
 [ "$(HOME="$T/home" git config --file "$T/home/.gitconfig" --includes --get init.defaultBranch)" = "trunk" ]
 [ "$(HOME="$T/home" git config --file "$T/home/.gitconfig" --includes --get pull.rebase)" = "true" ]
-
-if command -v python3 >/dev/null 2>&1; then
-  python3 -c "
-import sys
-if sys.version_info >= (3, 11):
-    import tomllib
-    with open('$REPO/deps/mise.toml', 'rb') as f:
-        data = tomllib.load(f)
-    assert 'tools' in data
-"
-fi
 
 echo "ALL_TESTS_PASSED ($OS/$ARCH)"

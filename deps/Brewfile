@@ -4,7 +4,7 @@ brew "git"
 brew "curl"
 brew "neovim"
 brew "ripgrep"
-brew "node"
+brew "fnm"
 brew "shellcheck"
 
 # 终端图标字体（Neovim / 主题图标需要 Nerd Font）

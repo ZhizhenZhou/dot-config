@@ -14,7 +14,7 @@ macOS / Linux(WSL) 个人环境的引导配置：zsh、neovim、ssh、git 与基
 | `neovim/` | neovim 安装脚本、`EDITOR` / `VISUAL` 与 alias 接入 | [neovim/README.md](./neovim/README.md) |
 | `ssh/` | `Include` 分层模板（`config.common`）、SSH_ASKPASS 免密方案 | [ssh/README.md](./ssh/README.md) |
 | `git/` | `gitconfig.common` 通用配置、`[include]` 本地身份模板 | [git/README.md](./git/README.md) |
-| `deps/` | macOS `Brewfile` 与跨平台 `mise.toml` 声明式依赖清单 | [deps/README.md](./deps/README.md) |
+| `deps/` | macOS `Brewfile` 与 Linux/WSL 依赖安装指引 | [deps/README.md](./deps/README.md) |
 
 neovim 的配置本体在另一个仓库：[ZhizhenZhou/neovim-config](https://github.com/ZhizhenZhou/neovim-config)。
 
