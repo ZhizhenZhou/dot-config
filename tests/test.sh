@@ -166,7 +166,7 @@ printf 'ZSH_THEME="robbyrussell"\nplugins=(git)\n' > "$T/zdot/.zshrc"
 SHELL=/bin/bash ZDOTDIR="$T/zdot" ZSH_CUSTOM="$T/omz/custom" \
   sh "$REPO/zsh/install.sh" >/dev/null 2>"$T/zsh_err"
 grep -q "warning: current SHELL" "$T/zsh_err"
-[ -L "$T/omz/custom/themes/zzz.zsh-theme" ]
+[ -f "$T/omz/custom/themes/zzz.zsh-theme" ] && [ ! -L "$T/omz/custom/themes/zzz.zsh-theme" ]
 grep -q '^ZSH_THEME="zzz"$' "$T/zdot/.zshrc"
 grep -q '^plugins=(git z zsh-autosuggestions zsh-syntax-highlighting)$' "$T/zdot/.zshrc"
 out_zsh2=$(SHELL=/bin/bash ZDOTDIR="$T/zdot" ZSH_CUSTOM="$T/omz/custom" sh "$REPO/zsh/install.sh" 2>/dev/null)
@@ -197,10 +197,10 @@ PATH="$T/mock_nc_bin:$PATH" zsh -c "
 echo "==> 5. ssh 模块（install.sh + config Include 分层 + askpass-keychain.sh）测试"
 HOME="$T/home" SSH_DIR="$T/home/.ssh" sh "$REPO/ssh/install.sh" >/dev/null
 [ -d "$T/home/.ssh/control" ]
-[ -L "$T/home/.ssh/config.common" ]
+[ -f "$T/home/.ssh/config.common" ] && [ ! -L "$T/home/.ssh/config.common" ]
 [ -f "$T/home/.ssh/config" ]
 if [ "$OS" = "Darwin" ]; then
-  [ -L "$T/home/.ssh/askpass-keychain.sh" ]
+  [ -x "$T/home/.ssh/askpass-keychain.sh" ] && [ ! -L "$T/home/.ssh/askpass-keychain.sh" ]
 fi
 
 # 确认已有 config 不会被二次覆盖
@@ -250,7 +250,7 @@ fi
 
 echo "==> 6. git 模块校验"
 HOME="$T/home" sh "$REPO/git/install.sh" >/dev/null
-[ -L "$T/home/.gitconfig.common" ]
+[ -f "$T/home/.gitconfig.common" ] && [ ! -L "$T/home/.gitconfig.common" ]
 grep -q 'path = ~/.gitconfig.common' "$T/home/.gitconfig"
 grep -q 'path = ~/.gitconfig.local' "$T/home/.gitconfig"
 # 二次执行幂等

@@ -4,17 +4,11 @@
 
 ## 应用配置
 
-**已 clone 本仓库（推荐，软链双向同步）：**
-
-```bash
-sh git/install.sh
-```
-
-**无本地仓库，远程初始化：**
-
 ```bash
 sh -c "$(curl -fsSL https://raw.githubusercontent.com/ZhizhenZhou/dot-config/main/git/install.sh)"
 ```
+
+（若已临时 clone 本仓库，也可直接执行 `sh git/install.sh`，脚本会以独立副本安装，删掉克隆目录不受影响。）
 
 ## 填入本机身份（不进 git）
 

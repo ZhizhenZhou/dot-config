@@ -49,17 +49,11 @@ ssh-copy-id -i ~/.ssh/id_ed25519.pub <user>@<host>
 
 使用 `Include` 分层：本机真实主机写在 `~/.ssh/config`（不进 git），末尾通过 `Host *` + `Include config.common` 复用仓库里持续维护的通用默认值。
 
-**方式 A：已 clone 本仓库（推荐，软链双向同步）**
-
-```bash
-sh ssh/install.sh
-```
-
-**方式 B：无本地仓库，远程初始化**
-
 ```bash
 sh -c "$(curl -fsSL https://raw.githubusercontent.com/ZhizhenZhou/dot-config/main/ssh/install.sh)"
 ```
+
+（若已临时 clone 本仓库，也可直接执行 `sh ssh/install.sh`，脚本会以独立副本安装，删掉克隆目录不受影响。）
 
 首次生成 `~/.ssh/config` 后用 `$EDITOR ~/.ssh/config` 把所有 `<...>` 替换为本机实际值。
 

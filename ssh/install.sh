@@ -3,8 +3,8 @@
 #
 # 会改动：
 #   1. ~/.ssh/ 与 ~/.ssh/control/    确保目录存在且权限为 700
-#   2. ~/.ssh/config.common         本地仓库软链（或远程下载覆盖）通用默认值
-#   3. ~/.ssh/askpass-keychain.sh   仅 macOS：本地仓库软链（或远程下载覆盖）
+#   2. ~/.ssh/config.common         复制（本地仓库）或下载（远程）通用默认值
+#   3. ~/.ssh/askpass-keychain.sh   仅 macOS：复制（本地仓库）或下载（远程）
 #   4. ~/.ssh/config                仅在不存在时从 config.example 创建（600），绝不覆盖已有文件
 
 set -eu
@@ -21,8 +21,9 @@ deploy_file() {
     _dest="$2"
     _mode="$3"
     if [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/$_name" ]; then
-        ln -sfn "$SCRIPT_DIR/$_name" "$_dest"
-        printf 'linked    %s -> %s\n' "$_dest" "$SCRIPT_DIR/$_name"
+        cp "$SCRIPT_DIR/$_name" "$_dest"
+        chmod "$_mode" "$_dest"
+        printf 'installed %s (local)\n' "$_dest"
     else
         curl -fsSL -o "$_dest" "$REPO_RAW/$_name"
         chmod "$_mode" "$_dest"
