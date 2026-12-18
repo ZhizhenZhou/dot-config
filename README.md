@@ -1,6 +1,6 @@
 # ZZZ's computer configuration.
 
-macOS / Linux(WSL) 个人环境的引导配置：zsh、neovim、ssh、git 与基础依赖。
+macOS / Linux(WSL) 个人环境的引导配置：zsh、neovim、ssh、git。
 各组件的安装与配置相互独立，脚本幂等可重复执行；本地 `git clone` 后运行安装脚本会对通用配置文件自动建立软链（远程 `curl` 单脚本执行仍保留兜底）。
 
 > **安全模型**：仓库只存**模板**（`*.example`）和**通用脚本/默认值**（`*.common`）。
@@ -14,7 +14,6 @@ macOS / Linux(WSL) 个人环境的引导配置：zsh、neovim、ssh、git 与基
 | `neovim/` | neovim 安装脚本、`EDITOR` / `VISUAL` 与 alias 接入 | [neovim/README.md](./neovim/README.md) |
 | `ssh/` | `Include` 分层模板（`config.common`）、SSH_ASKPASS 免密方案 | [ssh/README.md](./ssh/README.md) |
 | `git/` | `gitconfig.common` 通用配置、`[include]` 本地身份模板 | [git/README.md](./git/README.md) |
-| `deps/` | macOS `Brewfile` 与 Linux/WSL 依赖安装指引 | [deps/README.md](./deps/README.md) |
 
 neovim 的配置本体在另一个仓库：[ZhizhenZhou/neovim-config](https://github.com/ZhizhenZhou/neovim-config)。
 
