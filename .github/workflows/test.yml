@@ -24,4 +24,4 @@ jobs:
         run: command -v shellcheck >/dev/null 2>&1 || brew install shellcheck
 
       - name: Run test suite
-        run: bash tests/test.sh
+        run: bash .github/scripts/test.sh

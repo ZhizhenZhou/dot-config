@@ -2,7 +2,7 @@
 # 跨平台回归测试套件（macOS / Linux 通用，离线运行，不触碰真实 $HOME）
 set -eu
 
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$(mktemp -d)"
 cleanup() {
   chmod -R u+rwx "$T" 2>/dev/null || true
@@ -17,7 +17,7 @@ sh -n \
   "$REPO/zsh/install.sh" \
   "$REPO/zsh/proxy.sh" \
   "$REPO/neovim/nvim_config.sh"
-bash -n "$REPO/neovim/neovim-install.sh" "$REPO/tests/test.sh"
+bash -n "$REPO/neovim/neovim-install.sh" "$REPO/.github/scripts/test.sh"
 
 shellcheck \
   "$REPO/ssh/askpass-keychain.sh" \
@@ -26,7 +26,7 @@ shellcheck \
   "$REPO/zsh/proxy.sh" \
   "$REPO/neovim/nvim_config.sh" \
   "$REPO/neovim/neovim-install.sh" \
-  "$REPO/tests/test.sh"
+  "$REPO/.github/scripts/test.sh"
 
 echo "==> 2. neovim-install.sh 路径安全与端到端测试"
 help_out=$(bash "$REPO/neovim/neovim-install.sh" --help)
