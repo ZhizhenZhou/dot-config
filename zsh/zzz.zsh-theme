@@ -2,18 +2,18 @@
 if [ -n "$PROMPT_HIDE_USER" ]; then
   PROMPT=''
 else
-  PROMPT='%{$fg[green]%}%n%{$reset_color%}@%{$fg[blue]%}%m '
+  PROMPT='%F{green}%n%f@%F{blue}%m '
 fi
-PROMPT+='%{$fg_bold[cyan]%}%~%{$reset_color%} '
+PROMPT+='%B%F{cyan}%~%f%b '
 PROMPT+='$(git_prompt_info)'
-PROMPT+='%(#,#%{$reset_color%},$%{$reset_color%}) '
+PROMPT+='%(#,#,$)%f%b '
 
-RPROMPT='%(?,$FG[022][R-$?],$FG[130][R-$?])$FG[059][%D/%*]%{$reset_color%}'
+RPROMPT='%(?,%F{22}[R-$?],%F{130}[R-$?])%F{59}[%D/%*]%f'
 
-ZSH_THEME_GIT_PROMPT_PREFIX="%{$fg_bold[blue]%}git:(%{$fg[red]%}"
-ZSH_THEME_GIT_PROMPT_SUFFIX="%{$reset_color%} "
-ZSH_THEME_GIT_PROMPT_DIRTY="%{$fg[blue]%})%{$FG[130]%}✗%{$reset_color%}"
-ZSH_THEME_GIT_PROMPT_UNTRACKED="%{$fg[cyan]%}±%{$reset_color%}"
-ZSH_THEME_GIT_PROMPT_AHEAD="%{$fg[cyan]%}▴%{$reset_color%}"
-ZSH_THEME_GIT_PROMPT_BEHIND="%{$fg[magenta]%}▾%{$reset_color%}"
-ZSH_THEME_GIT_PROMPT_CLEAN="%{$fg[blue]%})%{$fg[green]%}✓%{$reset_color%}"
+ZSH_THEME_GIT_PROMPT_PREFIX="%B%F{blue}git:(%b%F{red}"
+ZSH_THEME_GIT_PROMPT_SUFFIX="%f%b "
+ZSH_THEME_GIT_PROMPT_DIRTY="%F{blue})%F{130}✗%f"
+ZSH_THEME_GIT_PROMPT_UNTRACKED="%F{cyan}±%f"
+ZSH_THEME_GIT_PROMPT_AHEAD="%F{cyan}▴%f"
+ZSH_THEME_GIT_PROMPT_BEHIND="%F{magenta}▾%f"
+ZSH_THEME_GIT_PROMPT_CLEAN="%F{blue})%F{green}✓%f"
