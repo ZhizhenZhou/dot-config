@@ -4,7 +4,7 @@
 # 会改动：
 #   1. $ZSH_CUSTOM/plugins/  克隆 fzf-tab（已存在则跳过；zsh-autosuggestions、zsh-syntax-highlighting、fzf、history-substring-search 均已由 OMZ 内置）
 #   2. $ZSH_CUSTOM/themes/   复制（本地仓库）或下载（远程）zzz.zsh-theme
-#   3. $ZDOTDIR/.zshrc       改写 ZSH_THEME 与 plugins= 两行（已配置则跳过；原地改写，不留备份）
+#   3. $ZDOTDIR/.zshrc       改写 ZSH_THEME 与 plugins= 两行，并确保启用 ZSH_AUTOSUGGEST_STRATEGY=(history completion)（已配置则跳过；原地改写，不留备份）
 
 set -eu
 
@@ -55,21 +55,31 @@ fi
 # --- $ZSHRC：已配置则跳过 ---
 
 if grep -q '^ZSH_THEME="zzz"' "$ZSHRC" \
+    && grep -q '^ZSH_AUTOSUGGEST_STRATEGY=(history completion)' "$ZSHRC" \
     && grep -q '^plugins=(git z fzf fzf-tab zsh-autosuggestions zsh-syntax-highlighting history-substring-search)' "$ZSHRC"; then
     printf 'skip      %s (已配置)\n' "$ZSHRC"
 else
-    # 原地改写：只有 ZSH_THEME= / plugins=( 两行会被替换，其余内容不动
+    # 原地改写：只有 ZSH_THEME= / plugins=( 两行会被替换；若缺少 ZSH_AUTOSUGGEST_STRATEGY= 则插入到 plugins=( 上方
     # -i.bak2 在 GNU/BSD sed 上行为一致；改写成功后立刻删掉 sed 的临时副本
     sed -i.bak2 \
         -e 's/^ZSH_THEME=.*/ZSH_THEME="zzz"/' \
         -e 's/^plugins=(.*/plugins=(git z fzf fzf-tab zsh-autosuggestions zsh-syntax-highlighting history-substring-search)/' \
         "$ZSHRC"
     rm -f "$ZSHRC.bak2"
+    if ! grep -q '^ZSH_AUTOSUGGEST_STRATEGY=' "$ZSHRC"; then
+        awk '/^plugins=\(/ && !added { print "ZSH_AUTOSUGGEST_STRATEGY=(history completion)"; added=1 } { print }' "$ZSHRC" > "$ZSHRC.tmp"
+        mv "$ZSHRC.tmp" "$ZSHRC"
+    else
+        sed -i.bak2 's/^ZSH_AUTOSUGGEST_STRATEGY=.*/ZSH_AUTOSUGGEST_STRATEGY=(history completion)/' "$ZSHRC"
+        rm -f "$ZSHRC.bak2"
+    fi
     printf 'installed %s\n' "$ZSHRC"
 
     # 校验：文件里没有这两行时 sed 不会改任何东西，不能假装成功
     grep -q '^ZSH_THEME="zzz"' "$ZSHRC" \
         || printf 'warning: %s 中没有 ZSH_THEME= 行，主题未应用\n' "$ZSHRC" >&2
+    grep -q '^ZSH_AUTOSUGGEST_STRATEGY=(history completion)' "$ZSHRC" \
+        || printf 'warning: %s 中未设置 ZSH_AUTOSUGGEST_STRATEGY=(history completion)\n' "$ZSHRC" >&2
     grep -q '^plugins=(git z fzf fzf-tab zsh-autosuggestions zsh-syntax-highlighting history-substring-search)' "$ZSHRC" \
         || printf 'warning: %s 中没有 plugins=( 行，插件未启用\n' "$ZSHRC" >&2
 fi
