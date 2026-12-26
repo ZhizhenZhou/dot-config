@@ -159,14 +159,16 @@ ZDOTDIR="$T/zdot" sh "$REPO/neovim/nvim_config.sh" >/dev/null
 [ "$(wc -l < "$T/zdot/.zshenv")" -eq 3 ]
 
 echo "==> 4. zsh 模块（install.sh + zzz.zsh-theme + proxy.sh）测试"
-mkdir -p "$T/omz/custom/plugins/zsh-autosuggestions/.git" "$T/omz/custom/plugins/zsh-syntax-highlighting/.git"
+mkdir -p "$T/omz/custom/plugins/fzf-tab/.git"
 printf 'ZSH_THEME="robbyrussell"\nplugins=(git)\n' > "$T/zdot/.zshrc"
 SHELL=/bin/bash ZDOTDIR="$T/zdot" ZSH_CUSTOM="$T/omz/custom" \
   sh "$REPO/zsh/install.sh" >/dev/null 2>"$T/zsh_err"
 grep -q "warning: current SHELL" "$T/zsh_err"
 [ -f "$T/omz/custom/themes/zzz.zsh-theme" ] && [ ! -L "$T/omz/custom/themes/zzz.zsh-theme" ]
 grep -q '^ZSH_THEME="zzz"$' "$T/zdot/.zshrc"
-grep -q '^plugins=(git z zsh-autosuggestions zsh-syntax-highlighting)$' "$T/zdot/.zshrc"
+grep -q '^ZSH_AUTOSUGGEST_STRATEGY=(history completion)$' "$T/zdot/.zshrc"
+grep -q '^plugins=(git z fzf fzf-tab zsh-autosuggestions zsh-syntax-highlighting history-substring-search)$' "$T/zdot/.zshrc"
+[ "$(grep -c '^ZSH_AUTOSUGGEST_STRATEGY=' "$T/zdot/.zshrc")" -eq 1 ]
 out_zsh2=$(SHELL=/bin/bash ZDOTDIR="$T/zdot" ZSH_CUSTOM="$T/omz/custom" sh "$REPO/zsh/install.sh" 2>/dev/null)
 printf '%s\n' "$out_zsh2" | grep -q "skip"
 
