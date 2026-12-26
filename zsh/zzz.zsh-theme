@@ -1,5 +1,5 @@
 # 隐藏 用户名@主机名 前缀：在 ~/.zshenv 里 export PROMPT_HIDE_USER=1（不要把这个值提交到仓库）
-if [ -n "$PROMPT_HIDE_USER" ]; then
+if [[ -n "${PROMPT_HIDE_USER:-}" ]]; then
   PROMPT=''
 else
   PROMPT='%F{green}%n%f@%F{blue}%m '
@@ -8,7 +8,7 @@ PROMPT+='%B%F{cyan}%~%f%b '
 PROMPT+='$(git_prompt_info)'
 PROMPT+='%(#,#,$)%f%b '
 
-RPROMPT='%(?,%F{22}[R-$?],%F{130}[R-$?])%F{59}${_zzz_dur}%f'
+RPROMPT='%(?,%F{22}[R-%?],%F{130}[R-%?])%F{59}${_zzz_dur}%f'
 
 ZSH_THEME_GIT_PROMPT_PREFIX="%B%F{blue}git:(%b%F{red}"
 ZSH_THEME_GIT_PROMPT_SUFFIX="%f%b "
@@ -22,7 +22,7 @@ ZSH_THEME_GIT_PROMPT_CLEAN="%F{blue})%F{green}✓%f"
 zmodload zsh/datetime
 autoload -Uz add-zsh-hook
 
-_zzz_dur=''
+typeset -g _zzz_dur=''
 
 _zzz_fmt_dur() {
   local e=$1
@@ -45,11 +45,12 @@ _zzz_preexec() {
 
 _zzz_precmd() {
   if [[ -z "${_zzz_cmd_start:-}" ]]; then
-    _zzz_dur=''
+    typeset -g _zzz_dur=''
     return 0
   fi
   local elapsed=$(( EPOCHREALTIME - _zzz_cmd_start ))
   unset _zzz_cmd_start
+  (( elapsed < 0 )) && elapsed=0
   _zzz_dur="[$(_zzz_fmt_dur "$elapsed")]"
 }
 
