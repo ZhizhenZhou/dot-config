@@ -2,7 +2,7 @@
 # zsh + oh-my-zsh 一键配置（幂等，重复执行安全）
 #
 # 会改动：
-#   1. $ZSH_CUSTOM/plugins/  克隆 zsh-autosuggestions、zsh-syntax-highlighting（已存在则跳过）
+#   1. $ZSH_CUSTOM/plugins/  克隆 fzf-tab（已存在则跳过；zsh-autosuggestions、zsh-syntax-highlighting、fzf、history-substring-search 均已由 OMZ 内置）
 #   2. $ZSH_CUSTOM/themes/   复制（本地仓库）或下载（远程）zzz.zsh-theme
 #   3. $ZDOTDIR/.zshrc       改写 ZSH_THEME 与 plugins= 两行（已配置则跳过；原地改写，不留备份）
 
@@ -11,6 +11,7 @@ set -eu
 err() { printf '\033[31mError\033[0m: %s\n' "$*" >&2; }
 
 command -v zsh >/dev/null 2>&1 || { err "please install zsh first."; exit 1; }
+command -v fzf >/dev/null 2>&1 || printf 'warning: fzf not found; install it (e.g. brew install fzf) for fzf and fzf-tab plugins.\n' >&2
 if [ -z "${SHELL:-}" ] || [ "${SHELL#*zsh}" = "${SHELL:-}" ]; then
     printf 'warning: current SHELL (%s) is not zsh; if you just ran chsh, re-login to take effect.\n' "${SHELL:-<unset>}" >&2
 fi
@@ -37,8 +38,7 @@ ensure_plugin() {
     fi
 }
 
-ensure_plugin "zsh-autosuggestions" "https://github.com/zsh-users/zsh-autosuggestions.git"
-ensure_plugin "zsh-syntax-highlighting" "https://github.com/zsh-users/zsh-syntax-highlighting.git"
+ensure_plugin "fzf-tab" "https://github.com/Aloxaf/fzf-tab.git"
 
 # --- 主题：本地同目录存在则优先复制，否则从仓库下载（目录不存在则创建） ---
 
@@ -55,14 +55,14 @@ fi
 # --- $ZSHRC：已配置则跳过 ---
 
 if grep -q '^ZSH_THEME="zzz"' "$ZSHRC" \
-    && grep -q '^plugins=(git z zsh-autosuggestions zsh-syntax-highlighting)' "$ZSHRC"; then
+    && grep -q '^plugins=(git z fzf fzf-tab zsh-autosuggestions zsh-syntax-highlighting history-substring-search)' "$ZSHRC"; then
     printf 'skip      %s (已配置)\n' "$ZSHRC"
 else
     # 原地改写：只有 ZSH_THEME= / plugins=( 两行会被替换，其余内容不动
     # -i.bak2 在 GNU/BSD sed 上行为一致；改写成功后立刻删掉 sed 的临时副本
     sed -i.bak2 \
         -e 's/^ZSH_THEME=.*/ZSH_THEME="zzz"/' \
-        -e 's/^plugins=(.*/plugins=(git z zsh-autosuggestions zsh-syntax-highlighting)/' \
+        -e 's/^plugins=(.*/plugins=(git z fzf fzf-tab zsh-autosuggestions zsh-syntax-highlighting history-substring-search)/' \
         "$ZSHRC"
     rm -f "$ZSHRC.bak2"
     printf 'installed %s\n' "$ZSHRC"
@@ -70,7 +70,7 @@ else
     # 校验：文件里没有这两行时 sed 不会改任何东西，不能假装成功
     grep -q '^ZSH_THEME="zzz"' "$ZSHRC" \
         || printf 'warning: %s 中没有 ZSH_THEME= 行，主题未应用\n' "$ZSHRC" >&2
-    grep -q '^plugins=(git z zsh-autosuggestions zsh-syntax-highlighting)' "$ZSHRC" \
+    grep -q '^plugins=(git z fzf fzf-tab zsh-autosuggestions zsh-syntax-highlighting history-substring-search)' "$ZSHRC" \
         || printf 'warning: %s 中没有 plugins=( 行，插件未启用\n' "$ZSHRC" >&2
 fi
 
