@@ -49,13 +49,50 @@ export PROXY_PORTS="<端口1> <端口2>"   # 只有一个端口就写一个
 [ -f <路径>/proxy.sh ] && source <路径>/proxy.sh
 ```
 
-装了多个代理客户端时把端口都列进来，按顺序取第一个在监听的。
-候选端口必须是 **mixed 端口**（同一端口同时接受 HTTP CONNECT 和 SOCKS5）。若你的客户端把 HTTP / SOCKS 分开监听，只填 HTTP 端口，并自行清掉 `all_proxy` / `ALL_PROXY`。
+#### 自动检测规则
 
-可用命令：
+启动时按以下优先级决定是否导出代理环境变量：
 
-- `proxy on`：自动挑一个在监听的端口；也可以 `proxy on <端口>` 临时指定
-- `proxy off`：清除代理变量
-- `proxy status`：显示当前状态，并列出各候选端口是否在监听
+1. **已有代理环境变量**（`HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 及小写）→ 原样保留，不覆盖。
+2. **显式配置**（`PROXY_URL` / `PROXY_SOCKS_URL` 优先级高于 `PROXY_HOST`）：
+   - `PROXY_URL`：只接受 `http://` / `https://`，写入 `http_proxy` / `https_proxy`；
+   - `PROXY_SOCKS_URL`：只接受 `socks5://` / `socks5h://`，写入 `all_proxy` / `ALL_PROXY`；
+   - `PROXY_HOST`：`host` 或 `host:port`；不带端口时取 `PROXY_PORTS` 第一个有效端口；按 mixed 端点写入 HTTP(S) 和 `all_proxy`；
+   - 非法或不完整的配置会被忽略。
+3. **本机代理检测**：
+   - macOS：先读 `scutil --proxy`（只接受指向 `127.0.0.1` / `localhost` 的 loopback 配置；`localhost` 规范化为 `127.0.0.1`；HTTP / HTTPS / SOCKS 分别映射；无 SOCKS 时 `all_proxy` 留空）；
+   - 否则读内核监听表（**不建立 TCP 连接**）：
+     - Linux / WSL：单次扫描 `/proc/net/tcp` 与 `/proc/net/tcp6` 的 `LISTEN` 状态，再按 `PROXY_PORTS` 顺序匹配；
+     - macOS / 其他 Unix：`lsof -nP -i4TCP -sTCP:LISTEN -Fn`（只解析 `n*` 行）；
+   - `PROXY_PORTS` 为空时跳过监听表检测（macOS 仍可仅靠 `scutil` 命中）。
+4. **都没命中** → 保持直连，或交给 TUN / 容器环境接管。
 
-新开终端时有候选端口在监听则自动开启，一个都没有就保持关闭。
+自动检测不会调用 `nc`、也不会建立连接；`nc` 只在手动执行 `proxy on` 且监听表无结果时做最终兜底，并带超时和 `-n`（macOS `nc -zn -G 1`，Linux `nc -zn -w 1`）。
+
+`NO_PROXY` / `no_proxy` 统一设为 `127.0.0.1,localhost,::1`。
+
+`PROXY_PORTS` / `PROXY_HOST` 按 **mixed 端口**处理（同一端口同时接受 HTTP CONNECT 与 SOCKS5）。如果客户端把 HTTP 和 SOCKS 分开监听，请显式使用 `PROXY_URL` + `PROXY_SOCKS_URL`，或依赖 macOS `scutil` 的分协议映射。
+
+#### 可用命令
+
+- `proxy on`：跳过“已有 env”规则，强制自动检测并启用代理（若监听表无结果，会再试有界 `nc`）
+- `proxy on <端口>`：跳过自动检测，直接把当前 shell 指向 `127.0.0.1:<端口>`
+- `proxy off`：清除当前 shell 的代理变量（不持久化到其它 shell）
+- `proxy status`：显示当前状态、命中来源（`external` / `explicit` / `scutil` / `proc` / `lsof` / `nc` / `manual` / `none`）以及各候选端口是否在监听
+
+新开终端时自动按上述规则检测；全部未命中则保持关闭。
+
+#### WSL / TUN 说明
+
+- **已有环境变量优先**：WSL Win11 `autoProxy`、systemd、容器、SSH 注入的代理变量不会被覆盖。
+- **TUN 模式**：通常不需要代理环境变量；没有 env 且本机监听表没有对应端口时，脚本不会做任何事。
+- **WSL NAT + Windows 宿主代理**：Linux `/proc` 看不到 Windows 侧监听端口，可：
+  - 用 `PROXY_HOST` / `PROXY_URL` 显式指定宿主可达地址；
+  - 把代理客户端装在 WSL 内；
+  - Win11 使用 mirrored 网络模式配合 `autoProxy`。
+
+#### 已知边界
+
+- macOS 非 root 的 `lsof` 看不到 root 进程监听的端口；自动路径不会用 `sudo`，也不会回退到无超时 `nc`。需要时手动执行 `proxy on` 可触发有界 `nc` 兜底。
+- 第一版只自动识别 IPv4 loopback/wildcard、IPv6 wildcard `::`（要求 `bindv6only=0`）和 IPv4-mapped `::ffff:127.0.0.1`；纯 `::1` 监听会被忽略，`scutil` 也只接受 IPv4 loopback / `localhost`。
+- 依赖：`zsh` / `bash` 或 POSIX sh；macOS 自带 `scutil` / `lsof` / `nc`；Linux 使用 `/proc/net/tcp*`，缺失时再用 `lsof` 或手动 `proxy on` 的 `nc` 兜底。

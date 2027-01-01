@@ -5,6 +5,10 @@ set -eu
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$(mktemp -d)"
 cleanup() {
+  if [ -n "${PROXY_SERVER_PID:-}" ]; then
+    kill "$PROXY_SERVER_PID" 2>/dev/null || true
+    wait "$PROXY_SERVER_PID" 2>/dev/null || true
+  fi
   chmod -R u+rwx "$T" 2>/dev/null || true
   rm -rf "$T"
 }
@@ -174,25 +178,138 @@ printf '%s\n' "$out_zsh2" | grep -q "skip"
 
 zsh -c "autoload -Uz colors && colors; source \"$REPO/zsh/zzz.zsh-theme\"; [ -n \"\$PROMPT\" ] && [ -n \"\$RPROMPT\" ]"
 
-mkdir -p "$T/mock_nc_bin"
-cat > "$T/mock_nc_bin/nc" <<'EOF'
-#!/bin/sh
-[ "$3" = "7890" ]
-EOF
-chmod +x "$T/mock_nc_bin/nc"
+# ---- proxy.sh：自动检测 / 显式配置 / 手动命令 ----
+mkdir -p "$T/proxybin_scutil" "$T/proxybin_nolsof" "$T/proxybin_nc" "$T/proxyhome"
 
-PATH="$T/mock_nc_bin:$PATH" zsh -c "
-  set -e
-  PROXY_PORTS='65432 7890'
-  source '$REPO/zsh/proxy.sh'
-  [ \"\$https_proxy\" = 'http://127.0.0.1:7890' ]
-  [ \"\$no_proxy\" = '127.0.0.1,localhost,::1' ]
-  [ -z \"\${_port:-}\" ] && [ -z \"\${_auto_port:-}\" ]
-  if proxy on abc 2>/dev/null; then exit 1; fi
-  proxy status | grep -q '7890: listening'
-  proxy off >/dev/null
-  [ -z \"\${https_proxy:-}\" ]
-"
+cat > "$T/proxybin_scutil/scutil" <<'EOF'
+#!/bin/sh
+cat <<'OUT'
+<dictionary> {
+  HTTPEnable : 0
+  HTTPSEnable : 0
+  SOCKSEnable : 0
+}
+OUT
+EOF
+chmod +x "$T/proxybin_scutil/scutil"
+
+cat > "$T/proxybin_nolsof/lsof" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >> "$T/lsof_called"
+exit 1
+EOF
+chmod +x "$T/proxybin_nolsof/lsof"
+
+cat > "$T/proxybin_nc/nc" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >> "$T/nc_called"
+exit 0
+EOF
+chmod +x "$T/proxybin_nc/nc"
+
+# 起一个真实的 127.0.0.1 临时监听端口，供监听表检测测试使用
+python3 - "$T/proxy_port" <<'PY' &
+import socket, sys, time
+s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("127.0.0.1", 0))
+s.listen(5)
+with open(sys.argv[1], "w") as f:
+    f.write(str(s.getsockname()[1]))
+time.sleep(60)
+PY
+PROXY_SERVER_PID=$!
+i=0
+while [ ! -s "$T/proxy_port" ] && [ "$i" -lt 50 ]; do
+  sleep 0.1
+  i=$((i + 1))
+done
+[ -s "$T/proxy_port" ] || { echo "FAIL: proxy listener did not start" >&2; exit 1; }
+PROXY_PORT="$(cat "$T/proxy_port")"
+PROXY_BASE_PATH="$T/proxybin_scutil:/usr/bin:/bin:/usr/sbin:/sbin"
+
+# 1) 自动检测：按 PROXY_PORTS 顺序选中真实监听端口（macOS 走 lsof，Linux 走 /proc）
+out=$(env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" PROXY_PORTS="65535 $PROXY_PORT" \
+  zsh -c 'source "$1"; printf "%s|%s|%s|%s\n" "$_PROXY_SOURCE" "$http_proxy" "$all_proxy" "$no_proxy"' \
+  sh "$REPO/zsh/proxy.sh")
+case "$out" in
+  "none|"*|"|"*) echo "FAIL proxy auto detection: $out" >&2; exit 1 ;;
+esac
+[ "${out#*|}" = "http://127.0.0.1:$PROXY_PORT|socks5://127.0.0.1:$PROXY_PORT|127.0.0.1,localhost,::1" ] || {
+  echo "FAIL proxy auto env: $out" >&2; exit 1
+}
+
+# 2) 已有代理 env 原样保留
+out=$(env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" HTTP_PROXY="http://10.0.0.9:8888" PROXY_PORTS="$PROXY_PORT" \
+  zsh -c 'source "$1"; printf "%s|%s|%s\n" "$_PROXY_SOURCE" "$HTTP_PROXY" "${http_proxy:-}"' \
+  sh "$REPO/zsh/proxy.sh")
+[ "$out" = "external|http://10.0.0.9:8888|" ] || { echo "FAIL external env: $out" >&2; exit 1; }
+
+# 3) 显式配置：PROXY_URL / PROXY_SOCKS_URL 优先于 PROXY_HOST
+out=$(env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" \
+  PROXY_URL="http://10.1.1.1:8000" \
+  PROXY_SOCKS_URL="socks5://10.1.1.1:8001" \
+  PROXY_HOST="10.9.9.9:9000" \
+  zsh -c 'source "$1"; printf "%s|%s|%s|%s\n" "$_PROXY_SOURCE" "$http_proxy" "$https_proxy" "$all_proxy"' \
+  sh "$REPO/zsh/proxy.sh")
+[ "$out" = "explicit|http://10.1.1.1:8000|http://10.1.1.1:8000|socks5://10.1.1.1:8001" ] || {
+  echo "FAIL explicit priority: $out" >&2; exit 1
+}
+
+# 4) PROXY_URL 单独存在时不写 all_proxy
+out=$(env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" PROXY_URL="http://10.1.1.1:8000" \
+  zsh -c 'source "$1"; printf "%s|%s\n" "$http_proxy" "${all_proxy:-unset}"' sh "$REPO/zsh/proxy.sh")
+[ "$out" = "http://10.1.1.1:8000|unset" ] || { echo "FAIL proxy url only: $out" >&2; exit 1; }
+
+# 5) 非法 PROXY_URL 被忽略，退回 PROXY_HOST；无端口时取 PROXY_PORTS 第一个有效端口
+out=$(env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" \
+  PROXY_URL="socks5://10.1.1.1:8000" PROXY_HOST="172.24.0.1" PROXY_PORTS="abc 65432 7890" \
+  zsh -c 'source "$1"; printf "%s|%s|%s\n" "$_PROXY_SOURCE" "$http_proxy" "$all_proxy"' sh "$REPO/zsh/proxy.sh")
+[ "$out" = "explicit|http://172.24.0.1:65432|socks5://172.24.0.1:65432" ] || {
+  echo "FAIL proxy host: $out" >&2; exit 1
+}
+
+# 6) PROXY_PORTS 为空时必须跳过监听表，不调用 lsof
+: > "$T/lsof_called"
+out=$(env -i HOME="$T/home" PATH="$T/proxybin_scutil:$T/proxybin_nolsof:/usr/bin:/bin" PROXY_PORTS="" \
+  zsh -c 'source "$1"; echo "$_PROXY_SOURCE"' sh "$REPO/zsh/proxy.sh")
+[ "$out" = "none" ] || { echo "FAIL empty ports: $out" >&2; exit 1; }
+[ ! -s "$T/lsof_called" ] || { echo "FAIL empty ports called lsof" >&2; exit 1; }
+
+# 7) 手动命令：proxy off / proxy on / proxy status / 非法端口
+env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" PROXY_PORTS="65535 $PROXY_PORT" TEST_PORT="$PROXY_PORT" \
+  zsh -c '
+    set -e
+    source "$1"
+    proxy off >/dev/null
+    [ -z "${http_proxy:-}" ] && [ -z "${all_proxy:-}" ] && [ -z "${no_proxy:-}" ]
+    proxy on >/dev/null
+    [ "$https_proxy" = "http://127.0.0.1:$TEST_PORT" ]
+    proxy status | grep -q "$TEST_PORT: listening"
+    if proxy on abc 2>/dev/null; then exit 1; fi
+    proxy on "$TEST_PORT" >/dev/null
+    [ "$_PROXY_SOURCE" = manual ]
+    proxy off >/dev/null
+    [ -z "${http_proxy:-}" ]
+  ' sh "$REPO/zsh/proxy.sh"
+
+# 8) 无 /proc 且 lsof 查不到时：自动模式不调用 nc，手动 proxy on 用有界 nc 兜底
+sed "s|/proc|$T/nonexistent-proc|g" "$REPO/zsh/proxy.sh" > "$T/proxy-noproxy.sh"
+: > "$T/nc_called"
+out=$(env -i HOME="$T/home" PATH="$T/proxybin_scutil:$T/proxybin_nolsof:/usr/bin:/bin:/usr/sbin:/sbin" PROXY_PORTS="7890" \
+  zsh -c 'source "$1"; echo "$_PROXY_SOURCE"' sh "$T/proxy-noproxy.sh")
+[ "$out" = "none" ] || { echo "FAIL no-proc auto: $out" >&2; exit 1; }
+[ ! -s "$T/nc_called" ] || { echo "FAIL auto mode called nc" >&2; exit 1; }
+out=$(env -i HOME="$T/home" PATH="$T/proxybin_nc:$T/proxybin_scutil:$T/proxybin_nolsof:/usr/bin:/bin:/usr/sbin:/sbin" PROXY_PORTS="7890" \
+  zsh -c 'source "$1"; proxy on >/dev/null; printf "%s|%s\n" "$_PROXY_SOURCE" "$http_proxy"' sh "$T/proxy-noproxy.sh")
+[ "$out" = "nc|http://127.0.0.1:7890" ] || { echo "FAIL manual nc fallback: $out" >&2; exit 1; }
+grep -q -- "-zn" "$T/nc_called" || { echo "FAIL nc missing -zn: $(cat "$T/nc_called")" >&2; exit 1; }
+grep -q "127.0.0.1 7890" "$T/nc_called" || { echo "FAIL nc target: $(cat "$T/nc_called")" >&2; exit 1; }
+
+# 9) bash 兼容（显式配置路径）
+out=$(env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" PROXY_URL="http://10.1.1.1:8000" \
+  bash --noprofile --norc -c 'source "$1"; printf "%s|%s\n" "$_PROXY_SOURCE" "$http_proxy"' bash "$REPO/zsh/proxy.sh")
+[ "$out" = "explicit|http://10.1.1.1:8000" ] || { echo "FAIL bash compat: $out" >&2; exit 1; }
 
 echo "==> 5. ssh 模块（install.sh + config Include 分层 + askpass-keychain.sh）测试"
 HOME="$T/home" SSH_DIR="$T/home/.ssh" sh "$REPO/ssh/install.sh" >/dev/null
