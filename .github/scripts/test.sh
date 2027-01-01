@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016
 # 跨平台回归测试套件（macOS / Linux 通用，离线运行，不触碰真实 $HOME）
 set -eu
 
