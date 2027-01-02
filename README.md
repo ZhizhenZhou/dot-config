@@ -22,3 +22,4 @@ neovim 的配置本体在另一个仓库：[ZhizhenZhou/neovim-config](https://g
    （Keychain / GNOME Keyring / DPAPI），永不出现在脚本或 dotfile 里。
 2. **幂等可重复** —— 所有脚本可重复执行，已存在的组件跳过而不是重装。
 3. **副作用先声明** —— 脚本头部注释列明会改动哪些文件。
+4. **启动性能优先** —— Shell 启动路径避免同步网络探测和阻塞外部命令（见 `zsh/README.md` 的终端代理说明）；Neovim 配置使用 lazy-loading 按需加载插件（见 `neovim-config`）。

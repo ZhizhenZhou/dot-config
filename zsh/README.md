@@ -69,6 +69,12 @@ export PROXY_PORTS="<端口1> <端口2>"   # 只有一个端口就写一个
 
 自动检测不会调用 `nc`、也不会建立连接；`nc` 只在手动执行 `proxy on` 时做存活校验/监听表兜底（先查监听表，查不到才探），并带超时和 `-n`（macOS `nc -zn -G 1`，Linux `nc -zn -w 1`）。
 
+#### 为什么这样检测 / 性能说明
+
+早期做法是在 `.zshrc` 启动时同步执行 `nc -z` 探测本地端口；如果代理客户端（如 FlClash）的 accept 队列暂时堵塞，`nc` 会卡住数秒，拖慢 shell 和 dsh 等依赖登录 shell 环境的应用启动。
+
+现在自动检测改为被动查询：macOS 读 `scutil --proxy`（毫秒级），Linux/WSL 读 `/proc/net/tcp*`，macOS 兜底用 `lsof` 查监听表；自动路径不建立 TCP 连接，也不会调用 `nc`。`nc` 只保留为手动 `proxy on` 的存活校验/兜底，并带 `-n` 和 1 秒超时。检测也不读任何特定代理软件的配置文件，保持与客户端无关。
+
 `NO_PROXY` / `no_proxy` 统一设为 `127.0.0.1,localhost,::1`。
 
 `PROXY_PORTS` / `PROXY_HOST` 按 **mixed 端口**处理（同一端口同时接受 HTTP CONNECT 与 SOCKS5）。如果客户端把 HTTP 和 SOCKS 分开监听，请显式使用 `PROXY_URL` + `PROXY_SOCKS_URL`；macOS `scutil` 的分协议映射在自动启动和手动 `proxy on`（校验存活后）中都会保留。

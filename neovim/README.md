@@ -1,6 +1,7 @@
 # neovim
 
 配置本体在 [ZhizhenZhou/neovim-config](https://github.com/ZhizhenZhou/neovim-config)。
+配置使用 `lazy.nvim` 按需加载插件，启动与懒加载策略见 [neovim-config README 的「启动与懒加载」](https://github.com/ZhizhenZhou/neovim-config#启动与懒加载)。
 
 ## 安装
 
