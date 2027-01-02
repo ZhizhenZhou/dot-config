@@ -209,6 +209,47 @@ __SCUTIL_EOF__
   if [ "$_sc_soe" = "1" ] && _proxy_normalize_loopback_host "$_sc_sop" && _proxy_is_valid_port "$_sc_sport"; then
     _sc_all="socks5://$_pnlh_host:$_sc_sport"
   fi
+
+  # 手动 proxy on：逐协议校验 scutil 端口存活，避免残留系统代理误导；
+  # 同一端口只探测一次（HTTP/HTTPS/SOCKS 通常共用同一端口）。
+  if [ "${1:-auto}" = "manual" ]; then
+    _sc_table=0
+    if _proxy_collect_ports; then
+      _sc_table=1
+    fi
+    _sc_seen=" "
+    _sc_dead=" "
+    for _sc_u in "$_sc_http" "$_sc_https" "$_sc_all"; do
+      [ -n "$_sc_u" ] || continue
+      _sc_uport=${_sc_u##*:}
+      case "$_sc_seen" in
+        *" $_sc_uport "*) continue ;;
+      esac
+      _sc_seen="$_sc_seen${_sc_uport} "
+      _sc_ok=0
+      if [ "$_sc_table" = "1" ]; then
+        case " $_PROXY_LISTEN_PORTS " in
+          *" $_sc_uport "*) _sc_ok=1 ;;
+        esac
+      fi
+      if [ "$_sc_ok" != "1" ] && _proxy_nc_live "$_sc_uport"; then
+        _sc_ok=1
+      fi
+      if [ "$_sc_ok" != "1" ]; then
+        _sc_dead="$_sc_dead${_sc_uport} "
+      fi
+    done
+    if [ -n "$_sc_http" ]; then
+      case " $_sc_dead " in *" ${_sc_http##*:} "*) _sc_http="" ;; esac
+    fi
+    if [ -n "$_sc_https" ]; then
+      case " $_sc_dead " in *" ${_sc_https##*:} "*) _sc_https="" ;; esac
+    fi
+    if [ -n "$_sc_all" ]; then
+      case " $_sc_dead " in *" ${_sc_all##*:} "*) _sc_all="" ;; esac
+    fi
+  fi
+
   _proxy_apply_result "$_sc_http" "$_sc_https" "$_sc_all" scutil
 }
 
@@ -389,11 +430,11 @@ _proxy_on() {
   if _proxy_apply_explicit; then
     return 0
   fi
-  # 手动 proxy on：优先尝试真实存活的候选端口，避免被残留的系统代理（scutil）挡住
-  if _proxy_listen_select manual; then
+  # 手动 proxy on：先校验并采用存活的 macOS 系统代理，再回退到本机监听表
+  if _proxy_apply_scutil manual; then
     return 0
   fi
-  if _proxy_apply_scutil; then
+  if _proxy_listen_select manual; then
     return 0
   fi
 
@@ -507,7 +548,7 @@ unset _pfp_out _pfp_p _par_http _par_https _par_all _par_src \
   _ex_http _ex_https _ex_all _ex_value _ex_host _ex_port \
   _sc_out _sc_k _sc_colon _sc_v _sc_rest _sc_he _sc_hp _sc_hport \
   _sc_hse _sc_hsp _sc_hsport _sc_soe _sc_sop _sc_sport \
-  _sc_http _sc_https _sc_all _pnlh_host \
+  _sc_http _sc_https _sc_all _pnlh_host _sc_table _sc_seen _sc_dead _sc_u _sc_uport _sc_ok \
   _cp_ports _cp_any _cp_bind6 _cp_sl _cp_local _cp_rem _cp_st _cp_rest _cp_addr _cp_port _cp_dec \
   _cl_out _cl_line _cl_name _cl_port _cl_ports \
   _pls_mode _pls_p _po_s_http _po_s_https _po_s_all \

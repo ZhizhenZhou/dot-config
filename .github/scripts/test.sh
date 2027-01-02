@@ -321,8 +321,8 @@ cnt=$(env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" PROXY_PORTS="$PROXY_PORT $PR
   zsh -c 'source "$1"; proxy status' sh "$REPO/zsh/proxy.sh" | grep -c "$PROXY_PORT: listening")
 [ "$cnt" -eq 1 ] || { echo "FAIL duplicate ports status count=$cnt" >&2; exit 1; }
 
-# 10) 手动 proxy on 优先选择真实监听的候选端口，不被残留系统代理（scutil）挡住
-mkdir -p "$T/proxybin_stale_scutil"
+# 10) 手动 proxy on 校验残留系统代理（scutil）：丢弃死端口并回退到真实监听端口
+mkdir -p "$T/proxybin_stale_scutil" "$T/proxybin_nc_fail"
 cat > "$T/proxybin_stale_scutil/scutil" <<'EOF'
 #!/bin/sh
 cat <<'OUT'
@@ -333,16 +333,25 @@ cat <<'OUT'
   HTTPSEnable : 1
   HTTPSProxy : 127.0.0.1
   HTTPSPort : 7897
-  SOCKSEnable : 0
+  SOCKSEnable : 1
+  SOCKSProxy : 127.0.0.1
+  SOCKSPort : 7897
 }
 OUT
 EOF
-chmod +x "$T/proxybin_stale_scutil/scutil"
-stale_path="$T/proxybin_stale_scutil:/usr/bin:/bin:/usr/sbin:/sbin"
+cat > "$T/proxybin_nc_fail/nc" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >> "$T/nc_stale_called"
+exit 1
+EOF
+chmod +x "$T/proxybin_stale_scutil/scutil" "$T/proxybin_nc_fail/nc"
+stale_path="$T/proxybin_stale_scutil:$T/proxybin_nc_fail:/usr/bin:/bin:/usr/sbin:/sbin"
+: > "$T/nc_stale_called"
 # shellcheck disable=SC2016
 out=$(env -i HOME="$T/home" PATH="$stale_path" PROXY_PORTS="$PROXY_PORT" \
   zsh -c 'source "$1"; printf "%s|%s\n" "$_PROXY_SOURCE" "$http_proxy"' sh "$REPO/zsh/proxy.sh")
 [ "$out" = "scutil|http://127.0.0.1:7897" ] || { echo "FAIL auto stale scutil: $out" >&2; exit 1; }
+[ ! -s "$T/nc_stale_called" ] || { echo "FAIL auto mode called nc for scutil" >&2; exit 1; }
 # shellcheck disable=SC2016
 out=$(env -i HOME="$T/home" PATH="$stale_path" PROXY_PORTS="$PROXY_PORT" \
   zsh -c 'source "$1"; proxy on >/dev/null; printf "%s|%s\n" "$_PROXY_SOURCE" "$http_proxy"' sh "$REPO/zsh/proxy.sh")
@@ -350,8 +359,72 @@ out=$(env -i HOME="$T/home" PATH="$stale_path" PROXY_PORTS="$PROXY_PORT" \
 case "${out%%|*}" in
   scutil|none|"") echo "FAIL manual proxy on source: $out" >&2; exit 1 ;;
 esac
+# 同一 scutil 端口（HTTP/HTTPS/SOCKS 共用）只允许探测一次
+[ "$(wc -l < "$T/nc_stale_called" | tr -d ' ')" = "1" ] || {
+  echo "FAIL stale scutil nc probe not deduped: $(cat "$T/nc_stale_called")" >&2; exit 1
+}
 
-# 11) bash 兼容（显式配置路径）
+# 11) scutil 端口存活但不在 PROXY_PORTS：手动 proxy on 直接采用 scutil，不探测候选端口
+mkdir -p "$T/proxybin_live_scutil"
+cat > "$T/proxybin_live_scutil/scutil" <<EOF
+#!/bin/sh
+cat <<'OUT'
+<dictionary> {
+  HTTPEnable : 1
+  HTTPProxy : 127.0.0.1
+  HTTPPort : $PROXY_PORT
+  HTTPSEnable : 1
+  HTTPSProxy : 127.0.0.1
+  HTTPSPort : $PROXY_PORT
+  SOCKSEnable : 1
+  SOCKSProxy : 127.0.0.1
+  SOCKSPort : $PROXY_PORT
+}
+OUT
+EOF
+chmod +x "$T/proxybin_live_scutil/scutil"
+live_scutil_path="$T/proxybin_live_scutil:$T/proxybin_nc_fail:/usr/bin:/bin:/usr/sbin:/sbin"
+: > "$T/nc_stale_called"
+# shellcheck disable=SC2016
+out=$(env -i HOME="$T/home" PATH="$live_scutil_path" PROXY_PORTS="65432" \
+  zsh -c 'source "$1"; proxy on >/dev/null; printf "%s|%s|%s\n" "$_PROXY_SOURCE" "$http_proxy" "$all_proxy"' sh "$REPO/zsh/proxy.sh")
+[ "$out" = "scutil|http://127.0.0.1:$PROXY_PORT|socks5://127.0.0.1:$PROXY_PORT" ] || {
+  echo "FAIL manual proxy on live scutil: $out" >&2; exit 1
+}
+[ ! -s "$T/nc_stale_called" ] || { echo "FAIL live scutil unexpectedly called nc" >&2; exit 1; }
+
+# 12) scutil 分协议：存活协议保留，死端口协议被丢弃（避免把死的 SOCKS 端口继续导出）
+mkdir -p "$T/proxybin_split_scutil"
+cat > "$T/proxybin_split_scutil/scutil" <<EOF
+#!/bin/sh
+cat <<'OUT'
+<dictionary> {
+  HTTPEnable : 1
+  HTTPProxy : 127.0.0.1
+  HTTPPort : $PROXY_PORT
+  HTTPSEnable : 1
+  HTTPSProxy : 127.0.0.1
+  HTTPSPort : $PROXY_PORT
+  SOCKSEnable : 1
+  SOCKSProxy : 127.0.0.1
+  SOCKSPort : 7897
+}
+OUT
+EOF
+chmod +x "$T/proxybin_split_scutil/scutil"
+split_scutil_path="$T/proxybin_split_scutil:$T/proxybin_nc_fail:/usr/bin:/bin:/usr/sbin:/sbin"
+: > "$T/nc_stale_called"
+# shellcheck disable=SC2016
+out=$(env -i HOME="$T/home" PATH="$split_scutil_path" PROXY_PORTS="65432" \
+  zsh -c 'source "$1"; proxy on >/dev/null; printf "%s|%s|%s\n" "$_PROXY_SOURCE" "$http_proxy" "${all_proxy:-}"' sh "$REPO/zsh/proxy.sh")
+[ "$out" = "scutil|http://127.0.0.1:$PROXY_PORT|" ] || {
+  echo "FAIL manual proxy on split scutil: $out" >&2; exit 1
+}
+[ "$(wc -l < "$T/nc_stale_called" | tr -d ' ')" = "1" ] || {
+  echo "FAIL split scutil dead port probe count: $(cat "$T/nc_stale_called")" >&2; exit 1
+}
+
+# 13) bash 兼容（显式配置路径）
 # shellcheck disable=SC2016
 out=$(env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" PROXY_URL="http://10.1.1.1:8000" \
   bash --noprofile --norc -c 'source "$1"; printf "%s|%s\n" "$_PROXY_SOURCE" "$http_proxy"' bash "$REPO/zsh/proxy.sh")

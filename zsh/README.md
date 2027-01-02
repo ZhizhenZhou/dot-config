@@ -67,15 +67,15 @@ export PROXY_PORTS="<端口1> <端口2>"   # 只有一个端口就写一个
    - `PROXY_PORTS` 为空时跳过监听表检测（macOS 仍可仅靠 `scutil` 命中）。
 4. **都没命中** → 保持直连，或交给 TUN / 容器环境接管。
 
-自动检测不会调用 `nc`、也不会建立连接；`nc` 只在手动执行 `proxy on` 且监听表无结果时做最终兜底，并带超时和 `-n`（macOS `nc -zn -G 1`，Linux `nc -zn -w 1`）。
+自动检测不会调用 `nc`、也不会建立连接；`nc` 只在手动执行 `proxy on` 时做存活校验/监听表兜底（先查监听表，查不到才探），并带超时和 `-n`（macOS `nc -zn -G 1`，Linux `nc -zn -w 1`）。
 
 `NO_PROXY` / `no_proxy` 统一设为 `127.0.0.1,localhost,::1`。
 
-`PROXY_PORTS` / `PROXY_HOST` 按 **mixed 端口**处理（同一端口同时接受 HTTP CONNECT 与 SOCKS5）。如果客户端把 HTTP 和 SOCKS 分开监听，请显式使用 `PROXY_URL` + `PROXY_SOCKS_URL`，或依赖 macOS `scutil` 的分协议映射。
+`PROXY_PORTS` / `PROXY_HOST` 按 **mixed 端口**处理（同一端口同时接受 HTTP CONNECT 与 SOCKS5）。如果客户端把 HTTP 和 SOCKS 分开监听，请显式使用 `PROXY_URL` + `PROXY_SOCKS_URL`；macOS `scutil` 的分协议映射在自动启动和手动 `proxy on`（校验存活后）中都会保留。
 
 #### 可用命令
 
-- `proxy on`：跳过“已有 env”规则，优先按本机监听表（无结果时有界 `nc` 兜底）查找存活端口，找不到再回退 macOS `scutil`，避免残留系统代理挡住可用端口
+- `proxy on`：跳过“已有 env”规则，重新按显式配置 → macOS `scutil`（校验端口存活，丢弃死端口映射）→ 本机监听表（有界 `nc` 兜底）检测并启用代理
 - `proxy on <端口>`：跳过自动检测，直接把当前 shell 指向 `127.0.0.1:<端口>`
 - `proxy off`：清除当前 shell 的代理变量（不持久化到其它 shell）
 - `proxy status`：显示当前状态、命中来源（`external` / `explicit` / `scutil` / `proc` / `lsof` / `nc` / `manual` / `none`）以及各候选端口是否在监听
@@ -94,6 +94,6 @@ export PROXY_PORTS="<端口1> <端口2>"   # 只有一个端口就写一个
 #### 已知边界
 
 - macOS 非 root 的 `lsof` 看不到 root 进程监听的端口；自动路径不会用 `sudo`，也不会回退到无超时 `nc`。需要时手动执行 `proxy on` 可触发有界 `nc` 兜底。
-- 自动路径信任 macOS 系统代理设置（`scutil --proxy`）；如果代理 App 异常退出但系统代理配置残留，自动初始化可能导出指向死端口的变量（此时系统其它 App 通常也受影响）。手动 `proxy on` 会优先选择 `PROXY_PORTS` 中真实在监听的端口，可用于恢复。
+- 自动路径信任 macOS 系统代理设置（`scutil --proxy`）；如果代理 App 异常退出但系统代理配置残留，自动初始化可能导出指向死端口的变量（此时系统其它 App 通常也受影响）。手动 `proxy on` 会校验 `scutil` 给出的每个协议端口（同端口只探一次，监听表查不到时用有界 `nc` 兜底），丢弃死端口映射，再回退到 `PROXY_PORTS` 查找存活端口。
 - 第一版只自动识别 IPv4 loopback/wildcard、IPv6 wildcard `::`（要求 `bindv6only=0`）和 IPv4-mapped `::ffff:127.0.0.1`；纯 `::1` 监听会被忽略，`scutil` 也只接受 IPv4 loopback / `localhost`。
 - 依赖：`zsh` / `bash` 或 POSIX sh；macOS 自带 `scutil` / `lsof` / `nc`；Linux 使用 `/proc/net/tcp*`，缺失时再用 `lsof` 或手动 `proxy on` 的 `nc` 兜底。
