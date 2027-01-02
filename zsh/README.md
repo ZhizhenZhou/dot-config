@@ -75,7 +75,7 @@ export PROXY_PORTS="<端口1> <端口2>"   # 只有一个端口就写一个
 
 #### 可用命令
 
-- `proxy on`：跳过“已有 env”规则，强制自动检测并启用代理（若监听表无结果，会再试有界 `nc`）
+- `proxy on`：跳过“已有 env”规则，优先按本机监听表（无结果时有界 `nc` 兜底）查找存活端口，找不到再回退 macOS `scutil`，避免残留系统代理挡住可用端口
 - `proxy on <端口>`：跳过自动检测，直接把当前 shell 指向 `127.0.0.1:<端口>`
 - `proxy off`：清除当前 shell 的代理变量（不持久化到其它 shell）
 - `proxy status`：显示当前状态、命中来源（`external` / `explicit` / `scutil` / `proc` / `lsof` / `nc` / `manual` / `none`）以及各候选端口是否在监听
@@ -94,5 +94,6 @@ export PROXY_PORTS="<端口1> <端口2>"   # 只有一个端口就写一个
 #### 已知边界
 
 - macOS 非 root 的 `lsof` 看不到 root 进程监听的端口；自动路径不会用 `sudo`，也不会回退到无超时 `nc`。需要时手动执行 `proxy on` 可触发有界 `nc` 兜底。
+- 自动路径信任 macOS 系统代理设置（`scutil --proxy`）；如果代理 App 异常退出但系统代理配置残留，自动初始化可能导出指向死端口的变量（此时系统其它 App 通常也受影响）。手动 `proxy on` 会优先选择 `PROXY_PORTS` 中真实在监听的端口，可用于恢复。
 - 第一版只自动识别 IPv4 loopback/wildcard、IPv6 wildcard `::`（要求 `bindv6only=0`）和 IPv4-mapped `::ffff:127.0.0.1`；纯 `::1` 监听会被忽略，`scutil` 也只接受 IPv4 loopback / `localhost`。
 - 依赖：`zsh` / `bash` 或 POSIX sh；macOS 自带 `scutil` / `lsof` / `nc`；Linux 使用 `/proc/net/tcp*`，缺失时再用 `lsof` 或手动 `proxy on` 的 `nc` 兜底。

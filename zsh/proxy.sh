@@ -389,10 +389,11 @@ _proxy_on() {
   if _proxy_apply_explicit; then
     return 0
   fi
-  if _proxy_apply_scutil; then
+  # 手动 proxy on：优先尝试真实存活的候选端口，避免被残留的系统代理（scutil）挡住
+  if _proxy_listen_select manual; then
     return 0
   fi
-  if _proxy_listen_select manual; then
+  if _proxy_apply_scutil; then
     return 0
   fi
 
@@ -439,8 +440,13 @@ _proxy_status() {
   if _proxy_collect_ports; then
     _pst_table=1
   fi
+  _pst_seen=" "
   for _pst_p in $PROXY_PORTS; do
     _proxy_is_valid_port "$_pst_p" || continue
+    case "$_pst_seen" in
+      *" $_pst_p "*) continue ;;
+    esac
+    _pst_seen="$_pst_seen$_pst_p "
     _pst_live=0
     if [ "$_pst_table" = "1" ]; then
       case " $_PROXY_LISTEN_PORTS " in
@@ -506,4 +512,4 @@ unset _pfp_out _pfp_p _par_http _par_https _par_all _par_src \
   _cl_out _cl_line _cl_name _cl_port _cl_ports \
   _pls_mode _pls_p _po_s_http _po_s_https _po_s_all \
   _po_s_HTTP _po_s_HTTPS _po_s_ALL _po_s_no _po_s_NO _po_s_src \
-  _pst_active _pst_src _pst_table _pst_p _pst_live _want _PROXY_CURRENT_URL 2>/dev/null || :
+  _pst_active _pst_src _pst_table _pst_p _pst_live _pst_seen _want _PROXY_CURRENT_URL 2>/dev/null || :

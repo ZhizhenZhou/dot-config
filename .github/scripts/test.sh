@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016
 # 跨平台回归测试套件（macOS / Linux 通用，离线运行，不触碰真实 $HOME）
 set -eu
 
@@ -230,6 +229,7 @@ PROXY_PORT="$(cat "$T/proxy_port")"
 PROXY_BASE_PATH="$T/proxybin_scutil:/usr/bin:/bin:/usr/sbin:/sbin"
 
 # 1) 自动检测：按 PROXY_PORTS 顺序选中真实监听端口（macOS 走 lsof，Linux 走 /proc）
+# shellcheck disable=SC2016
 out=$(env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" PROXY_PORTS="65535 $PROXY_PORT" \
   zsh -c 'source "$1"; printf "%s|%s|%s|%s\n" "$_PROXY_SOURCE" "$http_proxy" "$all_proxy" "$no_proxy"' \
   sh "$REPO/zsh/proxy.sh")
@@ -241,12 +241,14 @@ esac
 }
 
 # 2) 已有代理 env 原样保留
+# shellcheck disable=SC2016
 out=$(env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" HTTP_PROXY="http://10.0.0.9:8888" PROXY_PORTS="$PROXY_PORT" \
   zsh -c 'source "$1"; printf "%s|%s|%s\n" "$_PROXY_SOURCE" "$HTTP_PROXY" "${http_proxy:-}"' \
   sh "$REPO/zsh/proxy.sh")
 [ "$out" = "external|http://10.0.0.9:8888|" ] || { echo "FAIL external env: $out" >&2; exit 1; }
 
 # 3) 显式配置：PROXY_URL / PROXY_SOCKS_URL 优先于 PROXY_HOST
+# shellcheck disable=SC2016
 out=$(env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" \
   PROXY_URL="http://10.1.1.1:8000" \
   PROXY_SOCKS_URL="socks5://10.1.1.1:8001" \
@@ -258,11 +260,13 @@ out=$(env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" \
 }
 
 # 4) PROXY_URL 单独存在时不写 all_proxy
+# shellcheck disable=SC2016
 out=$(env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" PROXY_URL="http://10.1.1.1:8000" \
   zsh -c 'source "$1"; printf "%s|%s\n" "$http_proxy" "${all_proxy:-unset}"' sh "$REPO/zsh/proxy.sh")
 [ "$out" = "http://10.1.1.1:8000|unset" ] || { echo "FAIL proxy url only: $out" >&2; exit 1; }
 
 # 5) 非法 PROXY_URL 被忽略，退回 PROXY_HOST；无端口时取 PROXY_PORTS 第一个有效端口
+# shellcheck disable=SC2016
 out=$(env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" \
   PROXY_URL="socks5://10.1.1.1:8000" PROXY_HOST="172.24.0.1" PROXY_PORTS="abc 65432 7890" \
   zsh -c 'source "$1"; printf "%s|%s|%s\n" "$_PROXY_SOURCE" "$http_proxy" "$all_proxy"' sh "$REPO/zsh/proxy.sh")
@@ -272,12 +276,14 @@ out=$(env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" \
 
 # 6) PROXY_PORTS 为空时必须跳过监听表，不调用 lsof
 : > "$T/lsof_called"
+# shellcheck disable=SC2016
 out=$(env -i HOME="$T/home" PATH="$T/proxybin_scutil:$T/proxybin_nolsof:/usr/bin:/bin" PROXY_PORTS="" \
   zsh -c 'source "$1"; echo "$_PROXY_SOURCE"' sh "$REPO/zsh/proxy.sh")
 [ "$out" = "none" ] || { echo "FAIL empty ports: $out" >&2; exit 1; }
 [ ! -s "$T/lsof_called" ] || { echo "FAIL empty ports called lsof" >&2; exit 1; }
 
 # 7) 手动命令：proxy off / proxy on / proxy status / 非法端口
+# shellcheck disable=SC2016
 env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" PROXY_PORTS="65535 $PROXY_PORT" TEST_PORT="$PROXY_PORT" \
   zsh -c '
     set -e
@@ -297,17 +303,56 @@ env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" PROXY_PORTS="65535 $PROXY_PORT" TE
 # 8) 无 /proc 且 lsof 查不到时：自动模式不调用 nc，手动 proxy on 用有界 nc 兜底
 sed "s|/proc|$T/nonexistent-proc|g" "$REPO/zsh/proxy.sh" > "$T/proxy-noproxy.sh"
 : > "$T/nc_called"
+# shellcheck disable=SC2016
 out=$(env -i HOME="$T/home" PATH="$T/proxybin_scutil:$T/proxybin_nolsof:/usr/bin:/bin:/usr/sbin:/sbin" PROXY_PORTS="7890" \
   zsh -c 'source "$1"; echo "$_PROXY_SOURCE"' sh "$T/proxy-noproxy.sh")
 [ "$out" = "none" ] || { echo "FAIL no-proc auto: $out" >&2; exit 1; }
 [ ! -s "$T/nc_called" ] || { echo "FAIL auto mode called nc" >&2; exit 1; }
+# shellcheck disable=SC2016
 out=$(env -i HOME="$T/home" PATH="$T/proxybin_nc:$T/proxybin_scutil:$T/proxybin_nolsof:/usr/bin:/bin:/usr/sbin:/sbin" PROXY_PORTS="7890" \
   zsh -c 'source "$1"; proxy on >/dev/null; printf "%s|%s\n" "$_PROXY_SOURCE" "$http_proxy"' sh "$T/proxy-noproxy.sh")
 [ "$out" = "nc|http://127.0.0.1:7890" ] || { echo "FAIL manual nc fallback: $out" >&2; exit 1; }
 grep -q -- "-zn" "$T/nc_called" || { echo "FAIL nc missing -zn: $(cat "$T/nc_called")" >&2; exit 1; }
 grep -q "127.0.0.1 7890" "$T/nc_called" || { echo "FAIL nc target: $(cat "$T/nc_called")" >&2; exit 1; }
 
-# 9) bash 兼容（显式配置路径）
+# 9) 重复 PROXY_PORTS 时 proxy status 只打印一次
+# shellcheck disable=SC2016
+cnt=$(env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" PROXY_PORTS="$PROXY_PORT $PROXY_PORT" \
+  zsh -c 'source "$1"; proxy status' sh "$REPO/zsh/proxy.sh" | grep -c "$PROXY_PORT: listening")
+[ "$cnt" -eq 1 ] || { echo "FAIL duplicate ports status count=$cnt" >&2; exit 1; }
+
+# 10) 手动 proxy on 优先选择真实监听的候选端口，不被残留系统代理（scutil）挡住
+mkdir -p "$T/proxybin_stale_scutil"
+cat > "$T/proxybin_stale_scutil/scutil" <<'EOF'
+#!/bin/sh
+cat <<'OUT'
+<dictionary> {
+  HTTPEnable : 1
+  HTTPProxy : 127.0.0.1
+  HTTPPort : 7897
+  HTTPSEnable : 1
+  HTTPSProxy : 127.0.0.1
+  HTTPSPort : 7897
+  SOCKSEnable : 0
+}
+OUT
+EOF
+chmod +x "$T/proxybin_stale_scutil/scutil"
+stale_path="$T/proxybin_stale_scutil:/usr/bin:/bin:/usr/sbin:/sbin"
+# shellcheck disable=SC2016
+out=$(env -i HOME="$T/home" PATH="$stale_path" PROXY_PORTS="$PROXY_PORT" \
+  zsh -c 'source "$1"; printf "%s|%s\n" "$_PROXY_SOURCE" "$http_proxy"' sh "$REPO/zsh/proxy.sh")
+[ "$out" = "scutil|http://127.0.0.1:7897" ] || { echo "FAIL auto stale scutil: $out" >&2; exit 1; }
+# shellcheck disable=SC2016
+out=$(env -i HOME="$T/home" PATH="$stale_path" PROXY_PORTS="$PROXY_PORT" \
+  zsh -c 'source "$1"; proxy on >/dev/null; printf "%s|%s\n" "$_PROXY_SOURCE" "$http_proxy"' sh "$REPO/zsh/proxy.sh")
+[ "${out#*|}" = "http://127.0.0.1:$PROXY_PORT" ] || { echo "FAIL manual proxy on stale scutil: $out" >&2; exit 1; }
+case "${out%%|*}" in
+  scutil|none|"") echo "FAIL manual proxy on source: $out" >&2; exit 1 ;;
+esac
+
+# 11) bash 兼容（显式配置路径）
+# shellcheck disable=SC2016
 out=$(env -i HOME="$T/home" PATH="$PROXY_BASE_PATH" PROXY_URL="http://10.1.1.1:8000" \
   bash --noprofile --norc -c 'source "$1"; printf "%s|%s\n" "$_PROXY_SOURCE" "$http_proxy"' bash "$REPO/zsh/proxy.sh")
 [ "$out" = "explicit|http://10.1.1.1:8000" ] || { echo "FAIL bash compat: $out" >&2; exit 1; }
