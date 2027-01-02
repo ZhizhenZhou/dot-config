@@ -210,6 +210,9 @@ __SCUTIL_EOF__
     _sc_all="socks5://$_pnlh_host:$_sc_sport"
   fi
 
+  # 没有任何有效的 scutil loopback 映射时直接失败，避免无意义的监听表扫描
+  [ -n "$_sc_http$_sc_https$_sc_all" ] || return 1
+
   # 手动 proxy on：逐协议校验 scutil 端口存活，避免残留系统代理误导；
   # 同一端口只探测一次（HTTP/HTTPS/SOCKS 通常共用同一端口）。
   if [ "${1:-auto}" = "manual" ]; then
